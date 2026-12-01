@@ -4,11 +4,13 @@ on:
   pull_request:
     branches: [ main ]
   push:
-    branches:
-      - 'release/v0.7.8-native-rust-slint'
     tags:
       - 'v*'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -59,7 +61,7 @@ jobs:
       - name: Upload Windows packages as workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: KI-Bildstudio-Lokal-Windows-x64-${{ github.ref_name }}
+          name: KI-Bildstudio-Lokal-Windows-x64-${{ github.run_number }}
           path: |
             dist/KI-Bildstudio-Lokal-Setup-*-x64.exe
             dist/KI-Bildstudio-Lokal-Portable-*-x64.zip

@@ -4,6 +4,24 @@ A native Windows desktop application for local AI image generation, reference di
 
 KI-Bildstudio Lokal brings model selection, hardware-aware catalog filtering, local generation, web reference search, a metadata-indexed local image archive and batch processing into one desktop workflow.
 
+## Download & install
+
+**[Download Windows installer (.exe)](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Setup-0.7.8-x64.exe)** · **[Download portable ZIP](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Portable-0.7.8-x64.zip)** · [SHA-256 checksums](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/SHA256SUMS.txt) · [All releases](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases)
+
+The setup wizard installs the app, checks and installs/updates the Microsoft Visual C++ runtime, and includes the stable-diffusion.cpp **Vulkan and CPU** engines. Target PCs do not need Rust, Cargo, Python, Node.js or a browser-based UI. Setup requests administrator permission once to install the application and system runtime. The bundled engines are read-only beside the application under Program Files; optional engine updates (for example CUDA) are stored in the current user's LocalAppData.
+
+**Only AI model weights remain separate:** depending on the model they can occupy several gigabytes and have different license terms. Select and download the model inside the app after setup. NVIDIA CUDA can optionally be installed later from the app; Vulkan and CPU engines are included. Vulkan requires a current GPU driver from the hardware vendor. Use the CPU engine on systems without a usable Vulkan driver.
+
+## Screenshots
+
+The three current PNG screenshots are already included in the repository. They show the main Studio workspace, the hardware-aware model catalog, and the batch-processing workflow.
+
+<p align="center">
+  <a href="docs/screenshots/SC1.png"><img src="docs/screenshots/SC1.png" alt="KI-Bildstudio Lokal – Studio workspace" width="32%" /></a>
+  <a href="docs/screenshots/SC2.png"><img src="docs/screenshots/SC2.png" alt="KI-Bildstudio Lokal – hardware-aware model catalog" width="32%" /></a>
+  <a href="docs/screenshots/SC3.png"><img src="docs/screenshots/SC3.png" alt="KI-Bildstudio Lokal – batch processing for up to 50 images" width="32%" /></a>
+</p>
+
 ## Highlights
 
 - Native Rust/Slint desktop UI; no embedded browser frontend or Python WebUI.
@@ -55,7 +73,7 @@ KI-Bildstudio Lokal follows a different, deliberately compact desktop workflow: 
 
 ## Build and test on Windows
 
-Requirements: Windows 10/11 x64, Rust stable with MSVC target and Visual C++ Build Tools for source builds. The end-user installer does not require Rust.
+Requirements: Windows 10/11 x64. End users only need the installer; it includes the Microsoft C++ runtime and CPU/Vulkan engines. Source/installer builds require Rust stable with the MSVC target, Visual C++ Build Tools and Inno Setup 6.
 
 ```powershell
 cd\
@@ -66,17 +84,7 @@ Set-Location 'C:\KI\KI-Bildstudio-Lokal'
 cargo run --locked
 ```
 
-For an installer build, install Inno Setup 6 and run `Build-Release.cmd`. The script checks that `VERSION.txt` and `Cargo.toml` match, resolves `Cargo.lock` if needed, runs compiler checks and regression tests, builds the release executable, creates the Inno Setup installer and portable ZIP, then writes SHA-256 checksums to `dist\SHA256SUMS.txt`. The installer contains the app and documentation, not model weights or the external image-generation engine. The package is currently not configured with a paid code-signing certificate, so Windows SmartScreen may show a first-run warning. Verify downloads and SHA-256 checksums through the official repository and release.
-
-## Screenshots
-
-The three current PNG screenshots are already included in the repository. They show the main Studio workspace, the hardware-aware model catalog, and the batch-processing workflow.
-
-<p align="center">
-  <a href="docs/screenshots/SC1.png"><img src="docs/screenshots/SC1.png" alt="KI-Bildstudio Lokal – Studio workspace" width="32%" /></a>
-  <a href="docs/screenshots/SC2.png"><img src="docs/screenshots/SC2.png" alt="KI-Bildstudio Lokal – hardware-aware model catalog" width="32%" /></a>
-  <a href="docs/screenshots/SC3.png"><img src="docs/screenshots/SC3.png" alt="KI-Bildstudio Lokal – batch processing for up to 50 images" width="32%" /></a>
-</p>
+For a portable package, extract the ZIP and run `START-PORTABLE.cmd`; it checks the Microsoft runtime, requests elevation if installation is needed, and launches the app with its adjacent CPU/Vulkan engine folders. For an installer build, install Inno Setup 6 and run `Build-Release.cmd`. The script checks that `VERSION.txt` and `Cargo.toml` match, resolves `Cargo.lock` if needed, runs compiler checks and regression tests, builds the release executable, creates the Inno Setup installer and portable ZIP, then writes SHA-256 checksums to `dist\SHA256SUMS.txt`. The setup installer and portable ZIP bundle the app, Microsoft Visual C++ runtime and pinned stable-diffusion.cpp CPU/Vulkan engines. Model weights are not bundled because they are large and have individual license terms; download a selected model inside the app. CUDA is optional and can be installed from the app. The Microsoft package is verified by Authenticode during release build, and the engine archives are pinned and SHA-256 verified. The package is currently not configured with a paid code-signing certificate, so Windows SmartScreen may show a first-run warning. Verify downloads and SHA-256 checksums through the official repository and release.
 
 ## License
 

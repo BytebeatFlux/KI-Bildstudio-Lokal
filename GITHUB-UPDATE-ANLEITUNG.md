@@ -1,4 +1,4 @@
-﻿# Bestehendes GitHub-Repository aktualisieren
+# Bestehendes GitHub-Repository aktualisieren
 
 Repository: https://github.com/BytebeatFlux/KI-Bildstudio-Lokal
 
@@ -28,7 +28,7 @@ if (git branch --list $Branch) {
     git switch --track -c $Branch "origin/$Branch"
 }
 
-Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\KI-Bildstudio-Lokal-GitHub-Update-v0.7.8.zip" -DestinationPath $Repo -Force
+Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\KI-Bildstudio-Lokal-GitHub-Update-v0.7.8-All-in-One-Installer.zip" -DestinationPath $Repo -Force
 Set-Location $Repo
 
 # Alte Tauri-/HTML-Dateien dieses bekannten v0.5-Repository-Stands entfernen:
@@ -64,4 +64,4 @@ git tag v0.7.8
 git push origin v0.7.8
 ```
 
-Der Installer enthält nur das Programm, Dokumentation und Lizenzinformationen. Engine und Modellgewichte bleiben getrennt und werden in der Anwendung bei Bedarf geladen.
+Der Setup-Installer enthält das Programm, die Microsoft-Visual-C++-Laufzeit und die stable-diffusion.cpp-Engines für Vulkan und CPU. Die Engines liegen geschützt neben dem Programm unter Program Files; optionale Engine-Updates werden im lokalen Benutzerprofil gespeichert. Die Portable ZIP enthält dieselben Engines und einen Starter START-PORTABLE.cmd. Nur Modellgewichte bleiben wegen Größe und unterschiedlichen Lizenzen separat; sie werden nach der Installation gezielt im Programm ausgewählt.

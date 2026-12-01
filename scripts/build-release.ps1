@@ -1,8 +1,100 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+function Prepare-InstallerPayload {
+    param([Parameter(Mandatory = $true)][string]$Root)
+
+    $engineTag = 'master-1163-0915ceb'
+    $packages = @(
+        @{
+            Folder = 'engine-vulkan'
+            Asset = 'sd-master-0915ceb-bin-win-vulkan-x64.zip'
+            Sha256 = 'd80bee487de133f62f8fff672030791cca8b8c8a8cc9e2dfc18c956a5e0f0512'
+        },
+        @{
+            Folder = 'engine-cpu'
+            Asset = 'sd-master-0915ceb-bin-win-cpu-x64.zip'
+            Sha256 = 'd614a3e70b6f4bce6a8d0232deb1b4dee63b2e77601dfb2c8882eecfa3bdc3e7'
+        }
+    )
+
+    $payload = Join-Path $Root 'installer\payload'
+    if (Test-Path $payload) { Remove-Item $payload -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $payload | Out-Null
+    $work = Join-Path ([System.IO.Path]::GetTempPath()) ("KI-Bildstudio-Installer-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path $work | Out-Null
+
+    try {
+        foreach ($package in $packages) {
+            $url = "https://github.com/leejet/stable-diffusion.cpp/releases/download/$engineTag/$($package.Asset)"
+            $archive = Join-Path $work $package.Asset
+            $extract = Join-Path $work $package.Folder
+            $destination = Join-Path $payload $package.Folder
+
+            Write-Host ("Engine-Paket laden: " + $package.Folder) -ForegroundColor Cyan
+            Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
+            $actualHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actualHash -ne $package.Sha256) {
+                throw "SHA-256-Prüfung für $($package.Asset) fehlgeschlagen: $actualHash"
+            }
+
+            Expand-Archive -LiteralPath $archive -DestinationPath $extract -Force
+            $serverExe = Get-ChildItem -LiteralPath $extract -Filter 'sd-server.exe' -File -Recurse | Select-Object -First 1
+            if (!$serverExe) { throw "sd-server.exe fehlt in $($package.Asset)." }
+
+            $engineSourceRoot = $serverExe.Directory.FullName
+            $files = @(Get-ChildItem -LiteralPath $engineSourceRoot -File -Recurse)
+            New-Item -ItemType Directory -Force -Path $destination | Out-Null
+            foreach ($file in $files) {
+                $relative = $file.FullName.Substring($engineSourceRoot.Length).TrimStart([char]92, [char]47)
+                $target = Join-Path $destination $relative
+                $targetDir = Split-Path -Parent $target
+                if (!(Test-Path $targetDir)) { New-Item -ItemType Directory -Force -Path $targetDir | Out-Null }
+                Copy-Item -LiteralPath $file.FullName -Destination $target -Force
+            }
+            if (!(Test-Path (Join-Path $destination 'sd-server.exe'))) {
+                throw "sd-server.exe konnte nicht nach $destination übernommen werden."
+            }
+            Write-Host ("OK: " + $package.Folder + " - " + $files.Count + " Dateien, SHA-256 bestätigt") -ForegroundColor Green
+        }
+
+        $redist = Join-Path $payload 'vc_redist.x64.exe'
+        Write-Host 'Microsoft Visual C++ Redistributable laden und prüfen' -ForegroundColor Cyan
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://aka.ms/vc14/vc_redist.x64.exe' -OutFile $redist
+        $signature = Get-AuthenticodeSignature -FilePath $redist
+        if ($signature.Status -ne 'Valid' -or !$signature.SignerCertificate -or $signature.SignerCertificate.Subject -notmatch 'Microsoft') {
+            throw "Microsoft-Authenticode-Signatur ungültig: $($signature.Status)"
+        }
+
+        $licenseUrl = "https://raw.githubusercontent.com/leejet/stable-diffusion.cpp/$engineTag/LICENSE"
+        $engineLicense = Join-Path $payload 'stable-diffusion.cpp-LICENSE.txt'
+        Invoke-WebRequest -UseBasicParsing -Uri $licenseUrl -OutFile $engineLicense
+        $licenseText = Get-Content -LiteralPath $engineLicense -Raw
+        if ($licenseText -notmatch 'MIT License' -or $licenseText -notmatch 'leejet') {
+            throw 'Die stable-diffusion.cpp MIT-Lizenzdatei ist nicht plausibel.'
+        }
+
+        @"
+Bundled image-generation engine
+Project: stable-diffusion.cpp
+Release: $engineTag
+Upstream: https://github.com/leejet/stable-diffusion.cpp/releases/tag/$engineTag
+Included backends: Windows x64 Vulkan and CPU
+Vulkan SHA-256: d80bee487de133f62f8fff672030791cca8b8c8a8cc9e2dfc18c956a5e0f0512
+CPU SHA-256: d614a3e70b6f4bce6a8d0232deb1b4dee63b2e77601dfb2c8882eecfa3bdc3e7
+"@ | Set-Content -LiteralPath (Join-Path $payload 'ENGINE-BUILD-INFO.txt') -Encoding UTF8
+    }
+    finally {
+        if (Test-Path $work) { Remove-Item $work -Recurse -Force }
+    }
+}
 
 function Invoke-CheckedCommand {
     param(
@@ -68,6 +160,8 @@ Invoke-CheckedCommand -File 'cargo' -Arguments @('build', '--release', '--locked
 $exePath = Join-Path $ProjectRoot 'target\release\ki-bild-studio.exe'
 if (!(Test-Path $exePath)) { throw "Release-EXE wurde nicht gefunden: $exePath" }
 
+Prepare-InstallerPayload -Root $ProjectRoot
+
 $iscc = Get-Command 'ISCC.exe' -ErrorAction SilentlyContinue
 if (!$iscc) {
     $candidates = @(
@@ -96,6 +190,33 @@ Copy-Item $exePath (Join-Path $portableStage 'ki-bild-studio.exe')
 Copy-Item (Join-Path $ProjectRoot 'app_icon.ico') $portableStage
 Copy-Item (Join-Path $ProjectRoot 'LICENSE') $portableStage
 Copy-Item (Join-Path $ProjectRoot 'NOTICE') $portableStage
+Copy-Item (Join-Path $ProjectRoot 'installer\THIRD-PARTY-NOTICES.md') $portableStage
+Copy-Item (Join-Path $ProjectRoot 'installer\payload\stable-diffusion.cpp-LICENSE.txt') (Join-Path $portableStage 'stable-diffusion.cpp-LICENSE.txt')
+Copy-Item (Join-Path $ProjectRoot 'installer\payload\ENGINE-BUILD-INFO.txt') (Join-Path $portableStage 'ENGINE-BUILD-INFO.txt')
+Copy-Item (Join-Path $ProjectRoot 'installer\payload\vc_redist.x64.exe') (Join-Path $portableStage 'vc_redist.x64.exe')
+$portableVulkan = Join-Path $portableStage 'engine-vulkan'
+$portableCpu = Join-Path $portableStage 'engine-cpu'
+New-Item -ItemType Directory -Force -Path $portableVulkan, $portableCpu | Out-Null
+Copy-Item (Join-Path $ProjectRoot 'installer\payload\engine-vulkan\*') $portableVulkan -Recurse -Force
+Copy-Item (Join-Path $ProjectRoot 'installer\payload\engine-cpu\*') $portableCpu -Recurse -Force
+$portableLauncher = @'
+@echo off
+setlocal
+cd /d "%~dp0"
+reg query "HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" /v Installed >nul 2>nul
+if errorlevel 1 (
+  echo Microsoft Visual C++ Runtime wird einmalig installiert. Bitte die Windows-Abfrage bestaetigen.
+  start "" /wait "%~dp0vc_redist.x64.exe" /install /quiet /norestart
+  set "RUNTIME_EXIT=%ERRORLEVEL%"
+  if not "%RUNTIME_EXIT%"=="0" if not "%RUNTIME_EXIT%"=="1638" if not "%RUNTIME_EXIT%"=="3010" (
+    echo Runtime-Installation fehlgeschlagen. Bitte erneut starten und die Windows-Abfrage bestaetigen.
+    pause
+    exit /b 1
+  )
+)
+start "" "%~dp0ki-bild-studio.exe"
+'@
+Set-Content -LiteralPath (Join-Path $portableStage 'START-PORTABLE.cmd') -Value $portableLauncher -Encoding ASCII
 Copy-Item (Join-Path $ProjectRoot 'README.md') (Join-Path $portableStage 'README-DE.md')
 Copy-Item (Join-Path $ProjectRoot 'README.en.md') (Join-Path $portableStage 'README-EN.md')
 New-Item -ItemType Directory -Force -Path (Join-Path $portableStage 'Docs') | Out-Null

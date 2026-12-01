@@ -1,18 +1,20 @@
-# Statische Paketprüfung – GitHub-Update 0.7.8
+# Prüfstatus GitHub-Update 0.7.8
 
-- Projektversion: 0.7.8
-- App-Quellstruktur: Rust + Slint (native Windows-Anwendung)
-- Windows-Installer: Inno-Setup-Skript und Release-Build vorhanden
-- GitHub Actions: Pull-Request-Prüfung, manueller Build und tagbasierter Release-Workflow vorbereitet
-- Screenshots: SC1.png, SC2.png und SC3.png sind direkt unter `docs/screenshots/` enthalten
-- PNG-Dateien: Signaturen geprüft; Bilder entsprechen den drei bereitgestellten Screenshots
-- README: deutsch und englisch, ausführliche Funktionsbeschreibung, Einstellungen, RAM-Konzept, Stapelverarbeitung und sachliche Abgrenzung zu anderen Projekten
+## Lokal durch den Projektinhaber bestätigt
+- cargo check --locked erfolgreich unter Windows 11 / MSVC.
+- cargo test --locked: 56 bestanden, 0 fehlgeschlagen.
+- git diff --cached --check ohne Whitespace-Fehler.
 
-## Noch nicht ausgeführt
+## Installer-Konzept und Release-Pipeline
+- Windows-x64-Setup bündelt das Programm, die Microsoft Visual C++ Runtime sowie die stable-diffusion.cpp-Engines für Vulkan und CPU.
+- Inno Setup richtet die Runtime automatisch ein und fordert die nötigen Administratorrechte an.
+- Mitgelieferte Engines liegen geschützt neben der Anwendung unter Program Files; optionale Engine-Updates werden pro Benutzer unter LocalAppData abgelegt.
+- Engine-Archive sind auf einen festen Upstream-Release gepinnt und werden per SHA-256 geprüft; das Microsoft-Paket wird per Authenticode geprüft.
+- Portable ZIP enthält dieselben Runtime-/Engine-Komponenten und START-PORTABLE.cmd.
+- Modellgewichte bleiben separat, da sie mehrere Gigabyte groß sind und unterschiedliche Lizenzbedingungen haben.
 
-- Windows-Compilerlauf (`cargo check`, `cargo test`, `cargo build --release`) für v0.7.8
-- Inno-Setup-Kompilierung und Installer-Smoke-Test
-- GitHub-Actions-Lauf
-- Veröffentlichung eines GitHub Releases
-
-Der GitHub-Release-Workflow veröffentlicht Installer, portable ZIP und Prüfsummen nur nach erfolgreichem Windows-Build und bestandenen Tests. Der Installer enthält keine Engine-Binaries oder Modellgewichte.
+## Vor öffentlicher Veröffentlichung noch erforderlich
+- GitHub Actions muss auf dem aktuellen PR-Commit grün sein.
+- Installer auf einem frischen Windows 10/11 x64 Testsystem ohne Rust/Python/Node installieren und starten.
+- Modell-Download und mindestens eine echte Bildgenerierung mit CPU oder Vulkan testen.
+- Anschließend PR mergen und passenden v0.7.8-Tag erstellen.

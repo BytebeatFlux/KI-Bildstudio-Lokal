@@ -5,9 +5,6 @@ $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-
 function Prepare-InstallerPayload {
     param([Parameter(Mandatory = $true)][string]$Root)
 
@@ -201,14 +198,14 @@ Copy-Item (Join-Path $ProjectRoot 'installer\payload\engine-vulkan\*') $portable
 Copy-Item (Join-Path $ProjectRoot 'installer\payload\engine-cpu\*') $portableCpu -Recurse -Force
 $portableLauncher = @'
 @echo off
-setlocal
+setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
 reg query "HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" /v Installed >nul 2>nul
 if errorlevel 1 (
   echo Microsoft Visual C++ Runtime wird einmalig installiert. Bitte die Windows-Abfrage bestaetigen.
   start "" /wait "%~dp0vc_redist.x64.exe" /install /quiet /norestart
-  set "RUNTIME_EXIT=%ERRORLEVEL%"
-  if not "%RUNTIME_EXIT%"=="0" if not "%RUNTIME_EXIT%"=="1638" if not "%RUNTIME_EXIT%"=="3010" (
+  set "RUNTIME_EXIT=!ERRORLEVEL!"
+  if not "!RUNTIME_EXIT!"=="0" if not "!RUNTIME_EXIT!"=="1638" if not "!RUNTIME_EXIT!"=="3010" (
     echo Runtime-Installation fehlgeschlagen. Bitte erneut starten und die Windows-Abfrage bestaetigen.
     pause
     exit /b 1

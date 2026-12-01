@@ -1,0 +1,647 @@
+import { Button, CheckBox, ComboBox, LineEdit, Slider, SpinBox, TextEdit, ProgressIndicator, AboutSlint, Palette, VerticalBox, HorizontalBox, ScrollView } from "std-widgets.slint";
+
+export struct CatalogCard {
+    id: string,
+    name: string,
+    summary: string,
+    size: string,
+    min_ram: string,
+    license: string,
+    tag: string,
+    speed: string,
+    installed: bool,
+    supports_ref: bool,
+}
+
+export struct SearchCard {
+    index: int,
+    title: string,
+    subtitle: string,
+    preview: image,
+}
+
+export struct ReferenceCard {
+    index: int,
+    preview: image,
+}
+
+export struct HistoryCard {
+    index: int,
+    prompt: string,
+    seed: string,
+    preview: image,
+}
+
+export struct BatchImageCard {
+    index: int,
+    name: string,
+    prompt: string,
+    preview: image,
+}
+
+component HeaderTab inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    callback clicked();
+    preferred-width: 92px;
+    preferred-height: 36px;
+    height: 36px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: active ? #7c3aed : #243347;
+    background: active ? @linear-gradient(135deg, #0284c7 0%, #7c3aed 55%, #c026d3 100%) : #0c121b;
+    Text { x: 0px; y: 0px; width: parent.width; height: parent.height; text: root.text; color: active ? #ffffff : #e2e8f0; font-size: 15px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    // Explicit bounds are essential: otherwise a Rectangle-based control can
+    // render correctly while its default-size TouchArea receives no clicks.
+    TouchArea { x: 0px; y: 0px; width: parent.width; height: parent.height; clicked => { root.clicked(); } }
+}
+
+component AccentButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked();
+    preferred-width: 148px;
+    preferred-height: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: enabled ? @linear-gradient(135deg, #0284c7 0%, #7c3aed 55%, #c026d3 100%) : #243347;
+    Text { x: 0px; y: 0px; width: parent.width; height: parent.height; text: root.text; color: root.enabled ? #ffffff : #a2a7b2; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    // Cover the complete painted button, not only the zero-sized implicit area.
+    TouchArea { x: 0px; y: 0px; width: parent.width; height: parent.height; enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+export component MainWindow inherits Window {
+    // Vergrößert die Standard-Schrift der Slint-Menü- und Auswahl-Widgets.
+    default-font-size: 14px;
+    default-font-weight: 600;
+    title: "KI Bildstudio Lokal";
+    icon: @image-url("../app_icon.png");
+    preferred-width: 1420px; preferred-height: 900px; min-width: 1080px; min-height: 720px;
+    background: #090d14;
+
+    in-out property <int> page: 0;
+    in-out property <[string]> model-names: [];
+    in-out property <[CatalogCard]> catalog-cards: [];
+    in-out property <string> catalog-hw-text: "Hardwareprofil wird geladen …";
+    in-out property <string> reference-support-text: "";
+    in-out property <bool> model-supports-reference: false;
+    in-out property <bool> zoom-open: false;
+    in-out property <string> zoom-title: "";
+    in-out property <string> zoom-status: "";
+    in-out property <bool> zoom-original-ready: false;
+    in-out property <image> zoom-image;
+    in-out property <int> zoom-kind: 0;
+    in-out property <int> zoom-index: -1;
+    in-out property <[string]> search-result-names: [];
+    in-out property <[SearchCard]> search-cards: [];
+    in-out property <[ReferenceCard]> reference-cards: [];
+    in-out property <[HistoryCard]> history-cards: [];
+    in-out property <int> selected-search-result: 0;
+    in-out property <string> reference-text: "Keine Referenzbilder";
+    in-out property <string> local-db-dir: "";
+    in-out property <int> selected-model: 0;
+    in-out property <string> prompt-text: "";
+    in-out property <string> negative-text: "";
+    in-out property <string> search-text: "";
+    in-out property <string> output-dir: "";
+    in-out property <string> models-dir: "";
+    in-out property <string> input-dir: ""; // Altbestand; die neue Pipeline arbeitet mit einer Bildliste.
+    in-out property <[BatchImageCard]> batch-image-cards: [];
+    in-out property <int> batch-image-count: 0;
+    in-out property <string> batch-image-count-text: "Noch keine Bilder hinzugefügt";
+    in-out property <string> batch-prompt: "";
+    in-out property <string> batch-negative-text: "";
+    in-out property <bool> batch-individual-prompts: false;
+    in-out property <float> batch-cfg: 2.5;
+    in-out property <string> status-text: "Bereit";
+    in-out property <string> engine-text: "Engine wird geprüft …";
+    in-out property <string> server-text: "Kein Modell geladen";
+    in-out property <string> progress-text: "";
+    in-out property <float> progress: 0;
+    in-out property <image> output-image: @image-url("logo.png");
+    in-out property <string> output-path: "Bereit für dein nächstes Motiv";
+    in-out property <int> image-width: 1024;
+    in-out property <int> image-height: 1024;
+    in-out property <int> format-index: 0;
+    in-out property <int> variants-index: 0;
+    in-out property <int> steps: 8;
+    in-out property <float> cfg: 1.0;
+    in-out property <int> seed: -1;
+    in-out property <bool> skip-existing: true;
+    in-out property <int> batch-format-index: 0;
+    in-out property <int> batch-width: 1024;
+    in-out property <int> batch-height: 1024;
+    in-out property <int> batch-max-ref-px: 768;
+    in-out property <int> batch-steps: 4;
+    in-out property <bool> busy: false;
+    in-out property <bool> server-ready: false;
+    in-out property <bool> server-loading: false;
+    in-out property <bool> server-running: false;
+    in-out property <bool> server-stopping: false;
+    in-out property <bool> has-ready-models: false;
+
+    // Sucheinstellungen
+    in-out property <int> search-source-index: 0;
+    in-out property <int> search-type-index: 0;
+    in-out property <int> search-aspect-index: 0;
+    in-out property <int> search-limit-index: 1;
+    in-out property <bool> search-license-free: false;
+
+    // Katalogfilter und Einstellungen
+    in-out property <string> catalog-search: "";
+    in-out property <int> catalog-filter-index: 0;
+    in-out property <int> backend-index: 0;
+    in-out property <bool> source-wikimedia: true;
+    in-out property <bool> source-openverse: true;
+    in-out property <bool> source-web: true;
+    in-out property <bool> source-license-free: false;
+    in-out property <int> source-default-limit-index: 1;
+    in-out property <int> source-default-type-index: 0;
+    in-out property <int> source-default-aspect-index: 0;
+    in-out property <string> custom-urls: "";
+    in-out property <string> brave-api-key: "";
+    in-out property <string> pexels-api-key: "";
+
+    callback navigate(int);
+    callback install-engine(string);
+    callback choose-output();
+    callback choose-models();
+    callback choose-input(); // Altbestand
+    callback choose-batch-files();
+    callback can-accept-batch-drop(data-transfer) -> bool;
+    callback batch-files-dropped(data-transfer);
+    callback remove-batch-image(int);
+    callback clear-batch-images();
+    callback update-batch-image-prompt(int, string);
+    callback batch-individual-mode-changed(bool);
+    callback choose-reference();
+    callback choose-local-db();
+    callback search-local-folder();
+    callback save-settings();
+    callback refresh-models();
+    callback download-model(string);
+    callback load-model(int);
+    callback unload-model();
+    callback selected-model-changed(int);
+    callback generate(string, string, int, int, int, float, int, int);
+    callback cancel-generate();
+    callback export-jpg();
+    callback export-svg();
+    callback start-batch(int, string, string, int, int, int, float, bool, int, bool);
+    callback cancel-batch();
+    callback choose-preset(string);
+    callback search-images(string, string, string, string, int, bool);
+    callback open-search-image(int);
+    callback clear-search-results();
+    callback clear-prompt();
+    callback open-output();
+    callback open-folder(string);
+    callback clear-references();
+    callback remove-reference(int);
+    callback use-output-as-reference();
+    callback add-search-reference(int);
+    callback search-similar();
+    callback index-local-db();
+    callback restore-history(int);
+    callback filter-catalog(string, int);
+
+    changed selected-model => { root.selected-model-changed(selected-model); }
+    changed format-index => {
+        if format-index == 0 { image-width = 1024; image-height = 1024; }
+        else if format-index == 1 { image-width = 1344; image-height = 768; }
+        else if format-index == 2 { image-width = 768; image-height = 1344; }
+        else if format-index == 3 { image-width = 1152; image-height = 896; }
+        else if format-index == 4 { image-width = 896; image-height = 1152; }
+        else if format-index == 5 { image-width = 1280; image-height = 640; }
+        else if format-index == 6 { image-width = 1024; image-height = 512; }
+        else { image-width = 768; image-height = 768; }
+    }
+    changed batch-format-index => {
+        if batch-format-index == 0 { batch-width = 1024; batch-height = 1024; }
+        else if batch-format-index == 1 { batch-width = 1344; batch-height = 768; }
+        else if batch-format-index == 2 { batch-width = 768; batch-height = 1344; }
+        else if batch-format-index == 3 { batch-width = 1024; batch-height = 512; }
+        else { batch-width = 768; batch-height = 768; }
+    }
+    changed batch-individual-prompts => { root.batch-individual-mode-changed(batch-individual-prompts); }
+    changed catalog-search => { root.filter-catalog(catalog-search, catalog-filter-index); }
+    changed catalog-filter-index => { root.filter-catalog(catalog-search, catalog-filter-index); }
+
+    init => { Palette.color-scheme = ColorScheme.dark; }
+
+    Rectangle {
+        background: #090d14;
+        VerticalBox {
+            spacing: 0px;
+            Rectangle {
+                // Row 1: brand and page navigation. Row 2: model selection and engine controls.
+                // The larger fixed height prevents the workspace from covering the load controls.
+                height: 116px;
+                background: @linear-gradient(180deg, #162030 0%, #0f1621 100%);
+                border-color: #243347; border-width: 1px;
+                VerticalBox {
+                    padding-left: 20px; padding-right: 20px; padding-top: 7px; padding-bottom: 7px; spacing: 7px;
+                    HorizontalBox {
+                        height: 46px; spacing: 11px;
+                        Image { source: @image-url("logo.png"); width: 44px; height: 44px; image-fit: contain; }
+                        VerticalBox { spacing: 1px;
+                            Text { text: "KI Bildstudio Lokal"; color: #eef3f9; font-size: 17px; font-weight: 700; }
+                            Text { text: "v0.7.8 · BYTEBEAT FLUX SOFTWARE"; color: #38bdf8; font-size: 10px; }
+                        }
+                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                        HeaderTab { text: "Studio"; active: root.page == 0; preferred-width: 78px; clicked => { root.navigate(0); } }
+                        HeaderTab { text: "Modelle & Katalog"; active: root.page == 1; preferred-width: 126px; clicked => { root.navigate(1); } }
+                        HeaderTab { text: "Bildstapel"; active: root.page == 2; preferred-width: 88px; clicked => { root.navigate(2); } }
+                        HeaderTab { text: "Einstellungen"; active: root.page == 3; preferred-width: 104px; clicked => { root.navigate(3); } }
+                        HeaderTab { text: "Über"; active: root.page == 4; preferred-width: 66px; clicked => { root.navigate(4); } }
+                    }
+                    HorizontalBox {
+                        height: 34px; spacing: 8px;
+                        Text { text: "MODELL"; color: #8ea1b9; font-size: 10px; font-weight: 700; vertical-alignment: center; }
+                        ComboBox { model: root.model-names; current-index <=> root.selected-model; width: 340px; enabled: root.has-ready-models && !root.server-loading && !root.busy; }
+                        // Use the native Slint Button for the critical model action.
+                        // Other accent controls remain custom, but model loading must
+                        // never depend on a decorative Rectangle/TouchArea hit target.
+                        Button {
+                            text: root.server-loading ? "Startet …" : (root.server-ready ? "Modell wechseln" : "Modell laden");
+                            preferred-width: 154px;
+                            preferred-height: 34px;
+                            height: 34px;
+                            enabled: root.has-ready-models && !root.server-loading && !root.busy;
+                            clicked => { root.load-model(root.selected-model); }
+                        }
+                        Button { text: "Entladen"; preferred-width: 90px; enabled: (root.server-running || root.server-ready || root.server-loading) && !root.busy && !root.server-stopping; clicked => { root.unload-model(); } }
+                        Button { text: "Neu scannen"; preferred-width: 96px; enabled: !root.busy && !root.server-loading; clicked => { root.refresh-models(); } }
+                        Rectangle {
+                            preferred-width: 190px; height: 30px; border-radius: 8px;
+                            background: root.server-ready ? #142235 : #0c121b;
+                            border-color: root.server-ready ? #1e4060 : #243347; border-width: 1px;
+                            Text { text: root.server-text; color: root.server-ready ? #22c55e : (root.server-loading ? #38bdf8 : #8ea1b9); font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                        Text { text: root.engine-text; color: #8ea1b9; font-size: 11px; vertical-alignment: center; }
+                    }
+                }
+            }
+            if root.page == 0: HorizontalBox {
+                padding: 12px; spacing: 12px;
+                Rectangle {
+                    width: 50%; background: #111824; border-radius: 12px;
+                    ScrollView {
+                        VerticalBox { padding: 12px; spacing: 7px;
+                            Text { text: "AUFGABE WÄHLEN (EINSTEIGER-KACHELN)"; color: #8ea1b9; font-size: 12px; }
+                            HorizontalBox { spacing: 5px;
+                                Button { text: "Neues Bild\nFreie Szene / Foto"; clicked => { root.choose-preset(""); } }
+                                Button { text: "S/W kolorieren\nAltes Foto einfärben"; clicked => { root.choose-preset("Koloriere dieses Schwarz-Weiss-Foto realistisch ein, natuerliche authentische Farben und Hauttoene, erhalte Gesichter und Details originalgetreu"); } }
+                                Button { text: "Foto retten\nSchärfen & reinigen"; clicked => { root.choose-preset("Restauriere und verbessere dieses alte Foto, scharfe Details, entferne Kratzer und Rauschen, natuerliches Licht"); } }
+                                Button { text: "Logo & SVG\nKlare Vektorgrafik"; clicked => { root.choose-preset("Minimalistisches modernes Vektor-Logo, klare scharfe Kanten, zentriert auf weissem Hintergrund"); } }
+                                Button { text: "Produktfoto\nSauber inszeniert"; clicked => { root.choose-preset("Professionelles Studio-Produktfoto, weiche Ausleuchtung, sauberer schlichter Hintergrund, hohe Detailschaerfe"); } }
+                            }
+                            HorizontalBox { Text { text: "BILDBESCHREIBUNG (PROMPT)"; color: #8ea1b9; font-size: 12px; } Rectangle { horizontal-stretch: 1; background: transparent; } Button { text: "Leeren"; clicked => { root.clear-prompt(); } } }
+                            TextEdit { text <=> root.prompt-text; placeholder-text: "Beschreibe dein Wunschbild oder wähle oben eine Kachel …"; height: 78px; }
+                            HorizontalBox { spacing: 5px;
+                                Button { text: "+ Fotorealistisch"; clicked => { root.prompt-text += ", photorealistic, natural lighting, sharp focus"; } }
+                                Button { text: "+ Kino-Licht"; clicked => { root.prompt-text += ", cinematic lighting, dramatic atmosphere"; } }
+                                Button { text: "+ 35mm Film"; clicked => { root.prompt-text += ", 35mm film photography, subtle film grain, authentic analog colors"; } }
+                                Button { text: "+ Illustration"; clicked => { root.prompt-text += ", clean digital illustration, vibrant colors"; } }
+                            }
+                            HorizontalBox { spacing: 5px;
+                                Button { text: "+ Architektur"; clicked => { root.prompt-text += ", architectural photography, straight vertical lines, precise geometry"; } }
+                                Button { text: "+ Produkt"; clicked => { root.prompt-text += ", professional product photography, clean studio lighting"; } }
+                                Button { text: "+ Poster & Text"; clicked => { root.prompt-text += ", professional poster design, clear layout, legible typography"; } }
+                                Button { text: "+ Vektor"; clicked => { root.prompt-text += ", clean flat vector graphic, sharp edges"; } }
+                            }
+                            Rectangle { background: #162030; border-radius: 9px;
+                                VerticalBox { padding: 8px; spacing: 5px;
+                                    HorizontalBox { Text { text: "BILDQUELLEN & REFERENZEN"; color: #8ea1b9; font-size: 12px; } Rectangle { horizontal-stretch: 1; background: transparent; } Button { text: "Treffer leeren"; clicked => { root.clear-search-results(); } } AccentButton { text: "Suchen"; enabled: !root.busy; clicked => { root.search-images(root.search-text, ["all", "web", "wikimedia", "openverse", "pexels", "brave", "local", "custom"][root.search-source-index], ["all", "photo", "art", "clipart", "transparent", "bw"][root.search-type-index], ["all", "wide", "tall", "square"][root.search-aspect-index], [8, 12, 20][root.search-limit-index], root.search-license-free); } } }
+                                    LineEdit { text <=> root.search-text; placeholder-text: "Suchbegriff (leer = Prompt nutzen)"; }
+                                    HorizontalBox { spacing: 5px;
+                                        ComboBox { model: ["Alle Quellen", "Websuche", "Wikimedia", "Openverse", "Pexels (API)", "Brave (API)", "Lokal-Archiv", "Eigene Seiten"]; current-index <=> root.search-source-index; }
+                                        ComboBox { model: ["Alle Typen", "Foto / Real", "Illustration / Kunst", "Logo / Clipart", "Freigestellt / PNG", "Historisch / S/W"]; current-index <=> root.search-type-index; }
+                                    }
+                                    HorizontalBox { spacing: 5px;
+                                        ComboBox { model: ["Alle Formate", "Querformat", "Hochformat", "Quadrat"]; current-index <=> root.search-aspect-index; }
+                                        ComboBox { model: ["8 Treffer", "12 Treffer", "20 Treffer"]; current-index <=> root.search-limit-index; }
+                                    }
+                                    HorizontalBox { spacing: 12px;
+                                        CheckBox { text: "Nur kommerziell nutzbare & bearbeitbare Bilder"; font-size: 14px; font-weight: 600; checked <=> root.search-license-free; }
+                                    }
+                                    HorizontalBox { spacing: 6px;
+                                        Text { text: "LOKALER BILDERORDNER"; color: #8ea1b9; font-size: 10px; vertical-alignment: center; }
+                                        LineEdit { text <=> root.local-db-dir; placeholder-text: "Ordner mit Bildern und Unterordnern"; width: 250px; }
+                                        Button { text: "Wählen"; clicked => { root.choose-local-db(); } }
+                                        Button { text: "Index aktualisieren"; enabled: !root.busy; clicked => { root.index-local-db(); } }
+                                        AccentButton { text: "Ähnliche lokal"; enabled: !root.busy; clicked => { root.search-local-folder(); } }
+                                    }
+                                    Text { text: "Ähnliche lokal durchsucht den ausgewählten Ordner samt Unterordnern anhand von Datei- und Ordnernamen sowie Bildmetadaten. Bildmustervergleich (dHash) ist eine getrennte Funktion."; color: #8ea1b9; font-size: 10px; wrap: word-wrap; }
+                                    Text { text: root.status-text; color: #8ea1b9; font-size: 12px; }
+                                    ScrollView { height: 248px;
+                                        GridLayout { spacing: 7px;
+                                            for item[index] in root.search-cards: Rectangle {
+                                                row: index / 4; col: Math.mod(index, 4);
+                                                width: 150px; height: 144px; background: #0c121b; border-color: #30425a; border-width: 1px; border-radius: 7px;
+                                                VerticalBox { padding: 5px; spacing: 4px;
+                                                    Rectangle { width: 138px; height: 84px; background: #080d15; border-radius: 4px;
+                                                        Image { source: item.preview; width: parent.width; height: parent.height; image-fit: contain; }
+                                                        if item.subtitle == "Vorschau nicht verfügbar": Text { text: "Vorschau nicht verfügbar"; color: #cbd5e1; font-size: 10px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
+                                                    }
+                                                    Text { text: item.title; color: #f1f5f9; font-size: 10px; font-weight: 700; max-lines: 2; wrap: word-wrap; }
+                                                    Text { text: item.subtitle; color: #cbd5e1; font-size: 9px; font-weight: 600; max-lines: 1; overflow: elide; }
+                                                }
+                                                TouchArea { x: 0px; y: 0px; width: parent.width; height: parent.height; clicked => {
+                                                    root.zoom-image = item.preview;
+                                                    root.zoom-title = item.title;
+                                                    root.zoom-status = "Miniatur wird geladen …";
+                                                    root.zoom-original-ready = false;
+                                                    root.zoom-kind = 1; root.zoom-index = item.index; root.zoom-open = true;
+                                                    root.open-search-image(item.index);
+                                                } }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Rectangle { background: #162030; border-radius: 9px;
+                                VerticalBox { padding: 8px; spacing: 5px;
+                                    HorizontalBox { Text { text: "AKTIVE REFERENZBILDER (KLICK = ZOOM / ENTFERNEN)"; color: #8ea1b9; font-size: 12px; } Rectangle { horizontal-stretch: 1; background: transparent; } Button { text: "Bildmuster vergleichen (dHash)"; enabled: !root.busy; clicked => { root.search-similar(); } }
+                                        Button { text: "Bild hinzufügen"; clicked => { root.choose-reference(); } } Button { text: "Leeren"; clicked => { root.clear-references(); } } }
+                                    Text { text: root.reference-text; color: #bbc2d0; font-size: 11px; }
+                                    if root.reference-support-text != "": Text { text: root.reference-support-text; color: #f59e0b; font-size: 11px; wrap: word-wrap; }
+                                    HorizontalBox { spacing: 6px;
+                                        for item[index] in root.reference-cards: Rectangle {
+                                            width: 92px; height: 90px; background: #0c121b; border-color: #243347; border-width: 1px; border-radius: 7px;
+                                            VerticalBox { padding: 4px; spacing: 3px;
+                                                Rectangle { width: 82px; height: 62px; background: transparent;
+                                                    Image { source: item.preview; width: parent.width; height: parent.height; image-fit: contain; }
+                                                    TouchArea { x: 0px; y: 0px; width: parent.width; height: parent.height; clicked => { root.zoom-image = item.preview; root.zoom-kind = 2; root.zoom-index = item.index; root.zoom-open = true; } }
+                                                }
+                                                Button { text: "Entfernen"; clicked => { root.remove-reference(item.index); } }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            HorizontalBox { spacing: 9px;
+                                VerticalBox { spacing: 4px; Text { text: "BILDFORMAT"; color: #8ea1b9; font-size: 11px; } ComboBox { model: ["1024 x 1024 · Quadrat 1:1", "1344 x 768 · 16:9", "768 x 1344 · 9:16", "1152 x 896 · 4:3", "896 x 1152 · 3:4", "1280 x 640 · 16:8", "1024 x 512 · Breit", "768 x 768 · Test"]; current-index <=> root.format-index; } }
+                                VerticalBox { spacing: 4px; Text { text: "VARIANTEN"; color: #8ea1b9; font-size: 11px; } ComboBox { model: ["1 Bild", "2 Varianten", "4 Varianten"]; current-index <=> root.variants-index; } }
+                            }
+                            HorizontalBox { spacing: 6px;
+                                Button { text: "Turbo (8)"; clicked => { root.steps = 8; root.cfg = 1.0; } }
+                                Button { text: "Mittel (16)"; clicked => { root.steps = 16; root.cfg = 2.5; } }
+                                Button { text: "Detail (28)"; clicked => { root.steps = 28; root.cfg = 4.0; } }
+                            }
+                            HorizontalBox { spacing: 7px;
+                                VerticalBox { spacing: 3px; Text { text: "SCHRITTE"; color: #8ea1b9; font-size: 11px; } SpinBox { value <=> root.steps; minimum: 1; maximum: 100; } }
+                                VerticalBox { spacing: 3px; Text { text: "CFG-SKALA"; color: #8ea1b9; font-size: 11px; } Slider { value <=> root.cfg; minimum: 1; maximum: 15; step: 0.1; } }
+                                VerticalBox { spacing: 3px; Text { text: "SEED (-1 = ZUFÄLLIG)"; color: #8ea1b9; font-size: 11px; } SpinBox { value: root.seed; minimum: -1; maximum: 2147483647; edited(value) => { root.seed = value; } } }
+                            }
+                            Text { text: "NEGATIV-PROMPT"; color: #8ea1b9; font-size: 11px; }
+                            LineEdit { text <=> root.negative-text; placeholder-text: "blurry, watermark, deformed, artifacts …"; }
+                            HorizontalBox { spacing: 8px;
+                                AccentButton { text: root.busy ? "Wird verarbeitet …" : "Bild erstellen"; enabled: root.server-ready && !root.busy; clicked => { root.generate(root.prompt-text, root.negative-text, root.image-width, root.image-height, root.steps, root.cfg, root.seed, root.variants-index); } }
+                                Button { text: "Abbrechen"; enabled: root.busy; clicked => { root.cancel-generate(); } }
+                            }
+                        }
+                    }
+                }
+                Rectangle { background: #111824; border-radius: 12px;
+                    VerticalBox { padding: 12px; spacing: 7px;
+                        HorizontalBox { Text { text: root.status-text; color: #9eacc0; font-size: 13px; } Rectangle { horizontal-stretch: 1; background: transparent; } Button { text: "Ausgabe-Ordner öffnen"; clicked => { root.open-output(); } } }
+                        Rectangle { background: #0c121b; border-color: #243347; border-width: 1px; border-radius: 9px; vertical-stretch: 1;
+                            // Den Marken-Platzhalter nicht auf die komplette Vorschaufläche hochskalieren.
+                            // Bei einem echten Ergebnisbild wird weiterhin die gesamte Fläche genutzt.
+                            Image {
+                                source: root.output-image;
+                                width: root.output-path == "Bereit für dein nächstes Motiv" ? 256px : parent.width;
+                                height: root.output-path == "Bereit für dein nächstes Motiv" ? 256px : parent.height;
+                                x: root.output-path == "Bereit für dein nächstes Motiv" ? (parent.width - 256px) / 2 : 0px;
+                                y: root.output-path == "Bereit für dein nächstes Motiv" ? (parent.height - 256px) / 2 : 0px;
+                                image-fit: contain;
+                            }
+                            TouchArea { x: 0px; y: 0px; width: parent.width; height: parent.height; clicked => { root.zoom-image = root.output-image; root.zoom-kind = 4; root.zoom-open = true; } }
+                        }
+                        HorizontalBox { Text { text: root.output-path; color: #8ea1b9; font-size: 11px; } Rectangle { horizontal-stretch: 1; background: transparent; } }
+                        HorizontalBox { spacing: 5px;
+                            Button { text: "Als .JPG speichern"; clicked => { root.export-jpg(); } }
+                            Button { text: "Als .SVG speichern"; clicked => { root.export-svg(); } }
+                            Button { text: "Als Referenz nutzen"; clicked => { root.use-output-as-reference(); } }
+                        }
+                        Text { text: root.progress-text; color: #38bdf8; font-size: 13px; }
+                        ProgressIndicator { progress: root.progress; height: 8px; }
+                        Text { text: "BILDVERLAUF – LETZTE ERGEBNISSE"; color: #8ea1b9; font-size: 11px; }
+                        ScrollView { height: 142px;
+                            HorizontalBox { spacing: 7px;
+                                for item[index] in root.history-cards: Rectangle {
+                                    width: 135px; height: 124px; background: #111824; border-color: #243347; border-width: 1px; border-radius: 7px;
+                                    VerticalBox { padding: 5px; spacing: 4px;
+                                        Rectangle { width: 123px; height: 72px; background: transparent;
+                                            Image { source: item.preview; width: parent.width; height: parent.height; image-fit: contain; }
+                                            TouchArea { x: 0px; y: 0px; width: parent.width; height: parent.height; clicked => { root.zoom-image = item.preview; root.zoom-kind = 3; root.zoom-index = item.index; root.zoom-open = true; } }
+                                        }
+                                        Text { text: item.prompt; color: #d9dbde; font-size: 9px; wrap: word-wrap; }
+                                        Text { text: "Seed " + item.seed; color: #a0a5ac; font-size: 9px; }
+                                        Button { text: "Prompt & Seed laden"; clicked => { root.restore-history(item.index); } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.page == 1: VerticalBox {
+                padding: 14px; spacing: 8px;
+                Text { text: "Modell-Katalog (passend für deine Hardware)"; color: #eef3f9; font-size: 24px; font-weight: 700; }
+                HorizontalBox { spacing: 10px; Text { text: root.catalog-hw-text; color: #9eacc0; vertical-alignment: center; wrap: word-wrap; } Rectangle { horizontal-stretch: 1; background: transparent; } Button { text: "Modell-Ordner neu scannen"; clicked => { root.refresh-models(); } } }
+                HorizontalBox { spacing: 8px;
+                    LineEdit { text <=> root.catalog-search; placeholder-text: "Passende KI-Modelle suchen (Foto, Vektor, Turbo, FLUX, Edit …)"; }
+                    ComboBox { model: ["Alle passenden", "Nur schnelle (Turbo)", "Mit Referenzbild-Edit", "Nur installierte"]; current-index <=> root.catalog-filter-index; width: 250px; }
+                }
+                ScrollView { vertical-stretch: 1;
+                    GridLayout {
+                        spacing: 12px;
+                        for item[index] in root.catalog-cards: Rectangle {
+                            row: index / 4; col: Math.mod(index, 4);
+                            background: item.installed ? #14271f : #162030;
+                            border-color: item.installed ? #276447 : #243347; border-width: 1px; border-radius: 9px;
+                            VerticalBox { padding: 11px; spacing: 7px;
+                                Text { text: item.tag + " · " + item.speed + (item.supports_ref ? " · Referenz ✓" : ""); color: #38bdf8; font-size: 11px; }
+                                Text { text: item.name; color: #eef3f9; font-size: 13px; font-weight: 700; wrap: word-wrap; }
+                                Text { text: item.summary; color: #9eacc0; font-size: 12px; wrap: word-wrap; vertical-stretch: 1; }
+                                Text { text: item.size + " GB · RAM " + item.min_ram + " GB · " + item.license; color: #cbd5e1; font-size: 11px; wrap: word-wrap; }
+                                AccentButton { text: item.installed ? "Installiert ✓" : "Aus Hugging Face laden (" + item.size + " GB)"; enabled: !item.installed && !root.busy; clicked => { root.download-model(item.id); } }
+                            }
+                        }
+                    }
+                }
+                Text { text: root.status-text; color: #9eacc0; wrap: word-wrap; }
+            }
+
+            if root.page == 2: VerticalBox {
+                padding: 14px; spacing: 8px;
+                Text { text: "KI-Bildstapel"; color: #eef3f9; font-size: 24px; font-weight: 700; }
+                Text { text: "Bis zu 50 Bilder hinzufügen. Jedes Original wird einzeln als Bildvorlage an das lokale KI-Modell übergeben und nacheinander bearbeitet. Standardmäßig gilt ein gemeinsamer Prompt für alle Bilder."; color: #9eacc0; wrap: word-wrap; }
+
+                HorizontalBox { spacing: 8px;
+                    AccentButton { text: "Bilder hinzufügen"; enabled: !root.busy; clicked => { root.choose-batch-files(); } }
+                    Button { text: "Alle entfernen"; enabled: root.batch-image-count > 0 && !root.busy; clicked => { root.clear-batch-images(); } }
+                    Rectangle { horizontal-stretch: 1; background: transparent; }
+                    Text { text: root.batch-image-count-text; color: #38bdf8; vertical-alignment: center; }
+                }
+
+                Rectangle {
+                    height: 86px;
+                    background: batch-drop.has-drag ? #281636 : #0c121b;
+                    border-color: batch-drop.has-drag ? #38bdf8 : #243347;
+                    border-width: batch-drop.has-drag ? 2px : 1px;
+                    border-radius: 10px;
+                    VerticalBox { alignment: center; spacing: 4px;
+                        Text { text: batch-drop.has-drag ? "Bilder jetzt hier ablegen" : "Bilder aus dem Windows-Explorer hierher ziehen"; color: #eef3f9; font-size: 14px; font-weight: 700; horizontal-alignment: center; }
+                        Text { text: "PNG · JPG · JPEG · WEBP · BMP  |  maximal 50 Bilder"; color: #9eacc0; font-size: 11px; horizontal-alignment: center; }
+                    }
+                    batch-drop := DropArea {
+                        x: 0px; y: 0px; width: parent.width; height: parent.height;
+                        can-drop(event) => { root.can-accept-batch-drop(event.data) ? DragAction.copy : DragAction.none }
+                        dropped(event) => { root.batch-files-dropped(event.data); return event.proposed-action; }
+                    }
+                }
+
+                ScrollView { height: 252px; vertical-stretch: 1;
+                    GridLayout { spacing: 8px;
+                        for item[index] in root.batch-image-cards: Rectangle {
+                            row: index / 5; col: Math.mod(index, 5);
+                            width: 180px; height: root.batch-individual-prompts ? 242px : 158px;
+                            background: #162030; border-color: #243347; border-width: 1px; border-radius: 8px;
+                            VerticalBox { padding: 6px; spacing: 4px;
+                                Rectangle { width: 164px; height: 104px; background: #0c121b; border-radius: 5px;
+                                    Image { source: item.preview; width: parent.width; height: parent.height; image-fit: contain; }
+                                    TouchArea { x: 0px; y: 0px; width: parent.width; height: parent.height; clicked => { root.zoom-image = item.preview; root.zoom-kind = 5; root.zoom-index = item.index; root.zoom-open = true; } }
+                                }
+                                Text { text: "VORLAGE · " + item.name; color: #e2e3e5; font-size: 10px; max-lines: 1; overflow: elide; }
+                                if root.batch-individual-prompts: TextEdit {
+                                    text: item.prompt; placeholder-text: "Prompt nur für dieses Bild"; height: 58px;
+                                    edited(value) => { root.update-batch-image-prompt(item.index, value); }
+                                }
+                                HorizontalBox { spacing: 4px;
+                                    Button { text: "Groß"; clicked => { root.zoom-image = item.preview; root.zoom-kind = 5; root.zoom-index = item.index; root.zoom-open = true; } }
+                                    Button { text: "Entfernen"; clicked => { root.remove-batch-image(item.index); } }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalBox { spacing: 9px;
+                    CheckBox { text: "Eigenen Prompt für jedes Bild festlegen"; font-size: 14px; font-weight: 600; checked <=> root.batch-individual-prompts; }
+                    Text { text: root.batch-individual-prompts ? "Einzelprompts werden pro Miniatur bearbeitet" : "Ein Prompt gilt für den gesamten Stapel"; color: #9eacc0; font-size: 11px; vertical-alignment: center; }
+                }
+                if !root.batch-individual-prompts: TextEdit {
+                    text <=> root.batch-prompt; placeholder-text: "Gemeinsamer Prompt für alle Bilder – z. B. restaurieren, kolorieren oder den Stil ändern …"; height: 76px;
+                }
+                if root.batch-individual-prompts: Text {
+                    text: "Jede Bildkarte besitzt jetzt ein eigenes Prompt-Feld. Beim Aktivieren werden die Felder mit dem bisherigen gemeinsamen Prompt vorbelegt.";
+                    color: #9eacc0; font-size: 12px; wrap: word-wrap;
+                }
+                LineEdit { text <=> root.batch-negative-text; placeholder-text: "Gemeinsamer Negativ-Prompt (optional)"; }
+
+                HorizontalBox { spacing: 8px;
+                    VerticalBox { spacing: 3px; Text { text: "Modell"; color: #8ea1b9; font-size: 11px; } ComboBox { model: root.model-names; current-index <=> root.selected-model; } }
+                    VerticalBox { spacing: 3px; Text { text: "Zielformat"; color: #8ea1b9; font-size: 11px; } ComboBox { model: ["1024 x 1024", "1344 x 768 (16:9)", "768 x 1344 (9:16)", "1024 x 512 (Breit)", "768 x 768 (Schneller)"]; current-index <=> root.batch-format-index; } }
+                    VerticalBox { spacing: 3px; Text { text: "Schritte"; color: #8ea1b9; font-size: 11px; } SpinBox { value <=> root.batch-steps; minimum: 1; maximum: 100; } }
+                    VerticalBox { spacing: 3px; Text { text: "CFG"; color: #8ea1b9; font-size: 11px; } Slider { value <=> root.batch-cfg; minimum: 1; maximum: 15; step: 0.1; } }
+                    VerticalBox { spacing: 3px; Text { text: "Max. Referenz-Pixel"; color: #8ea1b9; font-size: 11px; } SpinBox { value <=> root.batch-max-ref-px; minimum: 512; maximum: 2048; step-size: 64; } }
+                    CheckBox { text: "Fertige Bilder überspringen"; font-size: 14px; font-weight: 600; checked <=> root.skip-existing; }
+                }
+                HorizontalBox { spacing: 10px;
+                    AccentButton { text: root.busy ? "Wird verarbeitet …" : "Stapel lokal starten"; enabled: !root.busy && root.batch-image-count > 0; clicked => { root.start-batch(root.selected-model, root.batch-prompt, root.batch-negative-text, root.batch-width, root.batch-height, root.batch-steps, root.batch-cfg, root.skip-existing, root.batch-max-ref-px, root.batch-individual-prompts); } }
+                    Button { text: "Abbrechen"; enabled: root.busy; clicked => { root.cancel-batch(); } }
+                }
+                Text { text: root.status-text; color: #9eacc0; wrap: word-wrap; }
+                Text { text: root.progress-text; color: #38bdf8; font-size: 13px; }
+                ProgressIndicator { progress: root.progress; height: 8px; }
+            }
+
+            if root.page == 3: VerticalBox {
+                padding: 16px; spacing: 10px;
+                Text { text: "Einrichtung & Systemeinstellungen"; color: #eef3f9; font-size: 24px; font-weight: 700; }
+                ScrollView { vertical-stretch: 1;
+                    VerticalBox { spacing: 10px;
+                        Rectangle { background: #111824; border-radius: 9px;
+                            VerticalBox { padding: 11px; spacing: 6px;
+                                Text { text: "ORDNER"; color: #38bdf8; font-size: 12px; }
+                                Text { text: "Ausgabe-Ordner"; color: #cbd5e1; }
+                                HorizontalBox { spacing: 7px; LineEdit { text <=> root.output-dir; placeholder-text: "Ordner für erstellte Bilder"; } Button { text: "Wählen"; clicked => { root.choose-output(); } } Button { text: "Öffnen"; clicked => { root.open-folder(root.output-dir); } } }
+                                Text { text: "Modell-Ordner"; color: #cbd5e1; }
+                                HorizontalBox { spacing: 7px; LineEdit { text <=> root.models-dir; placeholder-text: "Ordner für Modellgewichte"; } Button { text: "Wählen"; clicked => { root.choose-models(); } } Button { text: "Öffnen"; clicked => { root.open-folder(root.models-dir); } } }
+                                Text { text: "Lokaler Bilderkatalog (Dateiname, Ordner und Bildmetadaten)"; color: #cbd5e1; }
+                                HorizontalBox { spacing: 7px; LineEdit { text <=> root.local-db-dir; placeholder-text: "Ordner mit Bildern und Unterordnern"; } Button { text: "Wählen"; clicked => { root.choose-local-db(); } } Button { text: "Katalog aktualisieren"; enabled: !root.busy; clicked => { root.index-local-db(); } } }
+                            }
+                        }
+                        Rectangle { background: #111824; border-radius: 9px;
+                            VerticalBox { padding: 11px; spacing: 7px;
+                                Text { text: "KI-ENGINE & HARDWARE"; color: #38bdf8; font-size: 12px; }
+                                Text { text: root.engine-text; color: #9eacc0; wrap: word-wrap; }
+                                HorizontalBox { spacing: 8px; ComboBox { model: ["Automatisch (empfohlen)", "Vulkan (AMD / Intel / Universal)", "NVIDIA CUDA 12", "CPU (ohne GPU)" ]; current-index <=> root.backend-index; } Button { text: "Engine installieren / Update"; enabled: !root.busy; clicked => { root.install-engine(root.backend-index == 0 ? "auto" : root.backend-index == 1 ? "vulkan" : root.backend-index == 2 ? "cuda12" : "cpu"); } } }
+                            }
+                        }
+                        Rectangle { background: #111824; border-radius: 9px;
+                            VerticalBox { padding: 11px; spacing: 7px;
+                                Text { text: "REFERENZ-SUCHE – QUELLEN & STANDARDWERTE"; color: #38bdf8; font-size: 12px; }
+                                HorizontalBox { spacing: 14px; CheckBox { text: "Wikimedia Commons"; font-size: 14px; font-weight: 600; checked <=> root.source-wikimedia; } CheckBox { text: "Openverse"; font-size: 14px; font-weight: 600; checked <=> root.source-openverse; } CheckBox { text: "Web-Bildersuche"; font-size: 14px; font-weight: 600; checked <=> root.source-web; } }
+                                HorizontalBox { spacing: 14px; CheckBox { text: "Nur kommerziell nutzbare & bearbeitbare Bilder"; font-size: 14px; font-weight: 600; checked <=> root.source-license-free; } }
+                                HorizontalBox { spacing: 8px;
+                                    VerticalBox { spacing: 3px; Text { text: "Standard-Treffer"; color: #cbd5e1; font-size: 11px; } ComboBox { model: ["8", "12", "20"]; current-index <=> root.source-default-limit-index; } }
+                                    VerticalBox { spacing: 3px; Text { text: "Standard-Bildtyp"; color: #cbd5e1; font-size: 11px; } ComboBox { model: ["Alle Typen", "Foto / Real", "Illustration / Kunst", "Logo / Grafik", "Historisch / S/W"]; current-index <=> root.source-default-type-index; } }
+                                    VerticalBox { spacing: 3px; Text { text: "Standard-Format"; color: #cbd5e1; font-size: 11px; } ComboBox { model: ["Alle Formate", "Querformat", "Hochformat", "Quadrat"]; current-index <=> root.source-default-aspect-index; } }
+                                }
+                                Text { text: "Eigene Webseiten (eine URL pro Zeile)"; color: #cbd5e1; }
+                                TextEdit { text <=> root.custom-urls; placeholder-text: "https://example.com/bilder"; height: 55px; }
+                                HorizontalBox { spacing: 8px; LineEdit { text <=> root.brave-api-key; placeholder-text: "Optional: Brave Search API-Key"; } LineEdit { text <=> root.pexels-api-key; placeholder-text: "Optional: Pexels API-Key"; } }
+                            }
+                        }
+                        AccentButton { text: "Einstellungen speichern"; clicked => { root.save-settings(); } }
+                    }
+                }
+            }
+
+            if root.page == 4: VerticalBox {
+                padding: 18px; spacing: 9px;
+                Text { text: "Über KI Bildstudio Lokal"; color: #eef3f9; font-size: 24px; font-weight: 700; }
+                Text { text: "KI Bildstudio Lokal · Bytebeat Flux Software"; color: #8ea1b9; }
+                Text { text: "Die Oberfläche läuft nativ mit Rust und Slint. Engine- und Modellkomponenten werden getrennt verwaltet."; color: #9eacc0; wrap: word-wrap; }
+                Text { text: "Drittanbieter-Lizenzen und Komponentenhinweise"; color: #cbd5e1; }
+                AboutSlint { }
+                Text { text: "Weitere Lizenz- und Urheberrechtshinweise stehen in NOTICE und LICENSE im Projektordner."; color: #9eacc0; wrap: word-wrap; }
+            }
+        }
+        if root.zoom-open: Rectangle {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            background: #e90a101b;
+            Rectangle {
+                x: parent.width * 0.06; y: parent.height * 0.05;
+                width: parent.width * 0.88; height: parent.height * 0.90;
+                background: #111824; border-color: #38bdf8; border-width: 1px; border-radius: 12px;
+                VerticalBox {
+                    padding: 12px; spacing: 8px;
+                    HorizontalBox {
+                        VerticalBox { spacing: 2px;
+                            Text { text: root.zoom-kind == 5 ? "Bildvorlage – Vollansicht" : root.zoom-title == "" ? "Bildvorschau" : root.zoom-title; color: #eef3f9; font-size: 16px; font-weight: 700; }
+                            if root.zoom-kind == 1: Text { text: root.zoom-status; color: #93c5fd; font-size: 11px; font-weight: 600; }
+                        }
+                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                        Button { text: "Schließen"; clicked => { root.zoom-open = false; } }
+                    }
+                    Rectangle { background: #0c121b; border-radius: 8px; vertical-stretch: 1;
+                        Image { source: root.zoom-image; width: parent.width; height: parent.height; image-fit: contain; }
+                    }
+                    HorizontalBox {
+                        if root.zoom-kind == 1 && root.model-supports-reference: Button { text: "Als Referenz übernehmen"; clicked => { root.zoom-status = "Originalbild wird als Referenz übernommen …"; root.add-search-reference(root.zoom-index); } }
+                        if root.zoom-kind == 1 && !root.model-supports-reference: Text { text: "Das ausgewählte Modell unterstützt keine Referenzbilder."; color: #fbbf24; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                        Button { text: "Fertig"; clicked => { root.zoom-open = false; } }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -109,3 +109,12 @@ cargo run --locked
 ```
 
 Die `cargo`-Prüfungen sind die verbindlichen Compiler- und Regressionstests. Ein statischer Paketcheck ersetzt sie nicht.
+
+
+## 10. Windows-Installer und Erstinstallation
+
+Der Setup-Installer ist als Ein-Datei-Installation für Windows 10/11 x64 ausgelegt. Er installiert die Anwendung geschützt unter Program Files, prüft/aktualisiert die Microsoft Visual C++ v14 x64 Runtime und enthält die stable-diffusion.cpp-Engines für Vulkan und CPU. Das Runtime-Paket wird während des Release-Builds von Microsoft geladen und vor der Aufnahme per Authenticode-Signatur geprüft. Die Engine-Archive sind auf einen konkreten Upstream-Release-Tag gepinnt und werden per SHA-256 kontrolliert.
+
+Die mitgelieferten CPU-/Vulkan-Engines liegen geschützt neben dem Programm unter Program Files. Optionale Engine-Updates (z. B. CUDA) werden pro Benutzer unter LocalAppData gespeichert. Einstellungen, Modellbibliothek und Ausgabeordner bleiben im jeweiligen Windows-Benutzerprofil. Die Portable ZIP enthält dieselben Runtime- und Engine-Dateien und wird über START-PORTABLE.cmd gestartet.
+
+Modellgewichte werden nicht mitgeliefert: Sie sind je Modell mehrere Gigabyte groß und haben unterschiedliche Lizenzbedingungen. Der Anwender wählt ein Modell nach der Installation im Programm aus und lädt es dort herunter. Grafiktreiber werden nicht durch den Installer ersetzt; für Vulkan muss ein passender aktueller Hersteller-Treiber installiert sein. Als universeller Rückfall ist die CPU-Engine enthalten. NVIDIA-CUDA kann bei Bedarf in der Anwendung zusätzlich installiert werden.

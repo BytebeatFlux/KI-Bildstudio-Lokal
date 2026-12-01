@@ -2,7 +2,7 @@
 
 ## Empfohlene Kurzbeschreibung für das Feld „About“
 
-Native Rust/Slint Windows-App für lokale KI-Bildgenerierung: hardwarebewusster Modellkatalog, umfangreiche Prompt- und Bildparameter, Web-Referenzsuche, lokaler SQLite-/dHash-Bildkatalog und Stapelverarbeitung bis 50 Bilder. RAM-bewusste Verwaltung ohne zusätzliche Bildbeschreibungsmodelle.
+Native Rust/Slint-Windows-App für lokale KI-Bildgenerierung. All-in-one-Installer mit Microsoft-VC++-Runtime und CPU-/Vulkan-Engine; hardwarebewusster Modellkatalog, viele Prompt-/Bildparameter, Web- und lokale Referenzsuche, RAM-bewusster SQLite-/dHash-Katalog und Stapelverarbeitung bis 50 Bilder.
 
 ## Empfohlene Topics
 

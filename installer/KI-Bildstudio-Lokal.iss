@@ -7,7 +7,7 @@
 #define AppPublisher "Bytebeat Flux Software"
 
 [Setup]
-AppId={{7A73C5A9-5A96-4B54-90E9-0A4E8D47C8B2}}
+AppId={{7A73C5A9-5A96-4B54-90E9-0A4E8D47C8B2}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}

@@ -12,17 +12,15 @@
 
 KI-Bildstudio Lokal richtet sich an Anwender, die Bildmodelle auf dem eigenen Windows-PC nutzen möchten, ohne dafür zuerst eine komplexe Browser- oder Node-Umgebung aufzubauen. Die Anwendung verbindet Modellkatalog, Hardware-Erkennung, Bildgenerierung, Web-Referenzsuche, einen durchsuchbaren lokalen Bildbestand und eine Stapelverarbeitung in einer nativen Desktop-Oberfläche.
 
-> **Wichtig zur Einordnung:** Die eigentliche Bildgenerierung läuft lokal über die installierte Engine und das ausgewählte Modell. Die optionale Web-Bildsuche sendet Suchbegriffe an die ausgewählten Bildanbieter. Engine und Modellgewichte werden getrennt und erst bei Bedarf heruntergeladen; sie sind nicht Bestandteil des Installers.
+## Download & Installation
 
-## Auf einen Blick
+**[Windows-Installer herunterladen (.exe)](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Setup-0.7.8-x64.exe)** · **[Portable ZIP herunterladen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Portable-0.7.8-x64.zip)** · [SHA-256-Prüfsummen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/SHA256SUMS.txt) · [Alle Releases](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases)
 
-- **Native Desktop-App:** Oberfläche und Anwendungslogik laufen mit Slint und Rust – kein eingebettetes Browser-Frontend und kein Python-WebUI als Benutzeroberfläche.
-- **RAM-bewusste lokale Bildverwaltung:** Ordner werden rekursiv indexiert; gespeichert werden Textmetadaten, Dateiinformationen, kompakte Bildmerkmale und kleine Vorschaubilder statt vollständiger Bildkopien in der Datenbank.
-- **Web- und lokale Referenzsuche:** Bildquellen, Lizenzfilter, Vorschauen, Großansicht und Referenzübernahme sind in den Generierungsablauf eingebunden.
-- **Stapelverarbeitung bis 50 Bilder:** gemeinsamer Prompt oder Einzelprompt pro Bild, Fortschritt, Abbruch und Option zum Überspringen bereits vorhandener Ergebnisse.
-- **Hardwarebewusster Modellkatalog:** erkennt Arbeitsspeicher und Grafikadapter und blendet Modelle aus, deren hinterlegte Mindestanforderungen nicht zur erkannten Hardware passen.
-- **Weniger doppelter Modell-Speicherplatz:** bereits vorhandene gemeinsame Modellkomponenten werden – wenn Dateisystem und Laufwerk es erlauben – per NTFS-Hardlink wiederverwendet.
-- **Direkter Export:** JPG und SVG aus dem Studio, mit SVG-Vektorisierung über `vtracer`.
+Der Setup-Assistent installiert das Programm, prüft und installiert/aktualisiert die Microsoft-Visual-C++-Laufzeit und richtet die beiden mitgelieferten stable-diffusion.cpp-Engines für **Vulkan und CPU** ein. Auf dem Ziel-PC werden weder Rust, Cargo, Python, Node.js noch eine Browser-WebUI benötigt. Der Installer fordert einmalig Administratorrechte an, um Programm und Systemlaufzeit einzurichten. Die mitgelieferten Engines liegen geschützt neben dem Programm unter Program Files; optionale Engine-Updates (z. B. CUDA) werden bei Bedarf im lokalen Benutzerprofil abgelegt.
+
+**Nur die KI-Modellgewichte bleiben getrennt:** Sie sind je nach Modell mehrere Gigabyte groß und haben unterschiedliche Lizenzbedingungen. Das gewünschte Modell wird nach der Installation direkt im Programm ausgewählt und heruntergeladen. NVIDIA-CUDA kann bei Bedarf später aus der Anwendung nachinstalliert werden; Vulkan und CPU sind bereits enthalten. Für Vulkan-Betrieb muss ein aktueller Grafiktreiber des jeweiligen GPU-Herstellers vorhanden sein. Auf PCs ohne nutzbares Vulkan kann die CPU-Engine verwendet werden.
+
+> Die Bildgenerierung läuft lokal. Die optionale Web-Bildsuche sendet Suchbegriffe an die ausgewählten Bildanbieter.
 
 ## Screenshots
 
@@ -35,6 +33,17 @@ Die drei aktuellen PNG-Screenshots sind bereits Bestandteil des Repositorys. Sie
 </p>
 
 Die Screenshots dokumentieren die Oberfläche der 0.7.x-Reihe. Sie sind Projektansichten und keine Behauptung, dass jede gezeigte Modellinstallation bereits im Installer enthalten ist.
+
+## Auf einen Blick
+
+- **Native Desktop-App:** Oberfläche und Anwendungslogik laufen mit Slint und Rust – kein eingebettetes Browser-Frontend und kein Python-WebUI als Benutzeroberfläche.
+- **RAM-bewusste lokale Bildverwaltung:** Ordner werden rekursiv indexiert; gespeichert werden Textmetadaten, Dateiinformationen, kompakte Bildmerkmale und kleine Vorschaubilder statt vollständiger Bildkopien in der Datenbank.
+- **Web- und lokale Referenzsuche:** Bildquellen, Lizenzfilter, Vorschauen, Großansicht und Referenzübernahme sind in den Generierungsablauf eingebunden.
+- **Stapelverarbeitung bis 50 Bilder:** gemeinsamer Prompt oder Einzelprompt pro Bild, Fortschritt, Abbruch und Option zum Überspringen bereits vorhandener Ergebnisse.
+- **Hardwarebewusster Modellkatalog:** erkennt Arbeitsspeicher und Grafikadapter und blendet Modelle aus, deren hinterlegte Mindestanforderungen nicht zur erkannten Hardware passen.
+- **Weniger doppelter Modell-Speicherplatz:** bereits vorhandene gemeinsame Modellkomponenten werden – wenn Dateisystem und Laufwerk es erlauben – per NTFS-Hardlink wiederverwendet.
+- **Direkter Export:** JPG und SVG aus dem Studio, mit SVG-Vektorisierung über `vtracer`.
+
 
 ## Funktionen im Detail
 
@@ -193,16 +202,16 @@ Weiterführende Projekte zum Vergleich:
 - Für den vorkompilierten Installer: keine Rust-Installation notwendig
 - Für den Quellcode-Build: Rust stable mit MSVC-Ziel und Visual C++ Build Tools
 - Für Bildgenerierung: ausreichend RAM/VRAM für das gewählte Modell und ein passendes GPU-Backend; CPU-Fallback ist verfügbar, aber meist deutlich langsamer
-- Internet für den erstmaligen Engine-/Modell-Download und für die optionale Web-Bildersuche
+- Internet für den erstmaligen Modell-Download, optionale Web-Bildersuche und optionale CUDA-Engine-Installation
 
 ## Installation für Anwender
 
-Nach erfolgreichem GitHub-Release findest du unter [Releases](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases) zwei Pakete:
+Nach erfolgreichem GitHub-Release stehen die Pakete direkt bereit: **[Setup-Installer herunterladen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Setup-0.7.8-x64.exe)** · **[Portable ZIP herunterladen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Portable-0.7.8-x64.zip)** · [SHA-256](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/SHA256SUMS.txt). Die [Release-Übersicht](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases) enthält ältere Versionen.
 
 1. **Setup-Installer:** `KI-Bildstudio-Lokal-Setup-<Version>-x64.exe`
-2. **Portable ZIP:** `KI-Bildstudio-Lokal-Portable-<Version>-x64.zip`
+2. **Portable ZIP:** `KI-Bildstudio-Lokal-Portable-<Version>-x64.zip` (entpacken und `START-PORTABLE.cmd` ausführen; Runtime und Engines sind enthalten).
 
-Der Installer enthält nur das Programm und die Dokumentation. Engine und Modellgewichte werden in der Anwendung bei Bedarf separat heruntergeladen. Modellgewichte werden nicht in den Installer gepackt.
+Der Setup-Installer enthält das Programm, die Microsoft-Visual-C++-Laufzeit sowie die stable-diffusion.cpp-Engines für Vulkan und CPU. Für die portable ZIP sind dieselben Komponenten enthalten. Modellgewichte werden wegen ihrer Größe und unterschiedlichen Lizenzen nicht mitgeliefert; sie werden nach der Installation gezielt im Programm ausgewählt und heruntergeladen. Die optionale CUDA-Engine kann ebenfalls im Programm nachinstalliert werden.
 
 **Hinweis zu Windows SmartScreen:** Für dieses Paket ist derzeit kein kostenpflichtiges Code-Signing-Zertifikat und keine digitale Herausgebersignatur konfiguriert. Windows kann beim ersten Start deshalb eine Sicherheitswarnung anzeigen. Prüfe Downloads und SHA-256-Prüfsummen ausschließlich über das offizielle Repository bzw. den dazugehörigen Release.
 
@@ -228,7 +237,7 @@ Das Prüfskript erzeugt beim ersten Lauf eine `Cargo.lock`, wenn noch keine vorh
 
 ## Installer selbst bauen
 
-Voraussetzungen: Rust stable/MSVC, Visual C++ Build Tools und Inno Setup 6.
+Voraussetzungen für den Quellcode-/Installer-Build: Rust stable/MSVC, Visual C++ Build Tools und Inno Setup 6. Der Build lädt die gepinnten CPU-/Vulkan-Enginepakete und das offizielle Microsoft-VC++-Redistributable herunter; Engine-Archive werden per SHA-256, das Microsoft-Paket per Authenticode geprüft.
 
 ```powershell
 cd\

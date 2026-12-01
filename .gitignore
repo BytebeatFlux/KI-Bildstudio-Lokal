@@ -1,5 +1,7 @@
-﻿src-tauri/target/
-src-tauri/gen/schemas/
+/target/
+/dist/
 *.bak
 *.log
 ui/logo.bak.png
+.DS_Store
+Thumbs.db

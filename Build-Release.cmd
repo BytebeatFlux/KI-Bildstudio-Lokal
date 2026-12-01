@@ -1,23 +1,19 @@
 @echo off
-cd /d C:\KI\StudioApp
-set "OUT=%USERPROFILE%\Downloads\Fertige Programme"
-if not exist "%OUT%" mkdir "%OUT%"
-cargo tauri build
+setlocal
+cd /d "%~dp0"
 if errorlevel 1 (
-  echo.
-  echo [FEHLER] Build fehlgeschlagen!
+  echo [FEHLER] Projektordner nicht gefunden.
   pause
   exit /b 1
 )
-copy /Y "src-tauri\target\release\ki-bild-studio.exe" "%OUT%\KI Bildstudio Lokal.exe"
-copy /Y "src-tauri\target\release\bundle\nsis\*.exe" "%OUT%\"
-copy /Y "src-tauri\target\release\bundle\msi\*.msi" "%OUT%\"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\build-release.ps1"
+if errorlevel 1 (
+  echo.
+  echo [FEHLER] Release-Build oder Installer-Erstellung fehlgeschlagen.
+  pause
+  exit /b 1
+)
 echo.
-echo ===================================================
-echo FERTIG! Auslieferungsdateien liegen jetzt in:
-echo %OUT%
-echo ===================================================
-dir /b "%OUT%"
-explorer "%OUT%"
+echo FERTIG! Installer und portable ZIP befinden sich im Ordner dist.
+explorer "%~dp0dist"
 pause
-

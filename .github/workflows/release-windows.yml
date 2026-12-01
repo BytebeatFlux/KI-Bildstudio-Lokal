@@ -1,0 +1,77 @@
+name: Windows Build, Tests & Installer
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-x64:
+    name: Windows x64 – compile, test, installer
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Validate tag matches VERSION.txt
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION.txt -Raw).Trim()
+          $cargo = Get-Content Cargo.toml -Raw
+          if ($cargo -notmatch '(?ms)^\[package\].*?^version\s*=\s*"([^"]+)"') {
+            throw "Die Cargo.toml-Paketversion konnte nicht gelesen werden."
+          }
+          if ($Matches[1] -ne $version) {
+            throw "VERSION.txt ($version) und Cargo.toml ($($Matches[1])) sind unterschiedlich."
+          }
+          $expected = "v$version"
+          if ($env:GITHUB_REF_NAME -ne $expected) {
+            throw "Tag $env:GITHUB_REF_NAME passt nicht zur Projektversion ($expected)."
+          }
+
+      - name: Compile, run tests and build installer packages
+        shell: pwsh
+        run: .\scripts\build-release.ps1
+
+      - name: Upload Windows packages as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: KI-Bildstudio-Lokal-Windows-x64-${{ github.ref_name }}
+          path: |
+            dist/KI-Bildstudio-Lokal-Setup-*-x64.exe
+            dist/KI-Bildstudio-Lokal-Portable-*-x64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/KI-Bildstudio-Lokal-Setup-*-x64.exe
+            dist/KI-Bildstudio-Lokal-Portable-*-x64.zip
+            dist/SHA256SUMS.txt

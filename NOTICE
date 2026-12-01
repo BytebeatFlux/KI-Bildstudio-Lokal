@@ -8,6 +8,10 @@ Das Logo ("logo.png" / "app_icon.png") und der Name "Bytebeat Flux" bleiben mark
 namensrechtlich vorbehalten (siehe Apache-2.0 Abschnitt 6).
 
 Drittanbieter-Komponenten:
-- stable-diffusion.cpp (leejet/stable-diffusion.cpp) - MIT License
-- Tauri v2 & Rust Crates - MIT / Apache-2.0
+- Slint 1.19.1 und std-widgets - Lizenzbedingungen von Slint; Attribution im separaten Bereich "Über"
+- stable-diffusion.cpp (leejet/stable-diffusion.cpp) - MIT License (Engine wird separat bereitgestellt)
 - vtracer - MIT License
+- Weitere Rust-Abhängigkeiten - jeweilige MIT-/Apache-2.0- oder Paketlizenz; siehe Cargo.lock und Paketmetadaten
+
+Modellgewichte und externe Bildquellen sind nicht Bestandteil dieses Quellcodepakets.
+Fuer heruntergeladene Modelle und Referenzbilder gelten die jeweiligen Anbieter- und Lizenzbedingungen.

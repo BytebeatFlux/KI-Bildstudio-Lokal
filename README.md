@@ -14,7 +14,7 @@ KI-Bildstudio Lokal richtet sich an Anwender, die Bildmodelle auf dem eigenen Wi
 
 ## Download & Installation
 
-**[Windows-Installer herunterladen (.exe)](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Setup-0.7.8-x64.exe)** · **[Portable ZIP herunterladen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Portable-0.7.8-x64.zip)** · [SHA-256-Prüfsummen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/SHA256SUMS.txt) · [Alle Releases](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases)
+**[Windows-Installer herunterladen (.exe)](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Setup-0.8.0-x64.exe)** · **[Portable ZIP herunterladen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Portable-0.8.0-x64.zip)** · [SHA-256-Prüfsummen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/SHA256SUMS.txt) · [Alle Releases](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases)
 
 Der Setup-Assistent installiert das Programm, prüft und installiert/aktualisiert die Microsoft-Visual-C++-Laufzeit und richtet die beiden mitgelieferten stable-diffusion.cpp-Engines für **Vulkan und CPU** ein. Auf dem Ziel-PC werden weder Rust, Cargo, Python, Node.js noch eine Browser-WebUI benötigt. Der Installer fordert einmalig Administratorrechte an, um Programm und Systemlaufzeit einzurichten. Die mitgelieferten Engines liegen geschützt neben dem Programm unter Program Files; optionale Engine-Updates (z. B. CUDA) werden bei Bedarf im lokalen Benutzerprofil abgelegt.
 
@@ -51,6 +51,7 @@ Die Screenshots dokumentieren die Oberfläche der 0.7.x-Reihe. Sie sind Projekta
 
 - Freie Prompt-Eingabe und separater Negativ-Prompt.
 - Einsteiger-Kacheln für neue Motive, Schwarz-Weiß-Kolorierung, Fotorestauration, Logo/Vektor und Produktfotos.
+- Verstellbare Studio-Teilung: der linke Steuerungsbereich und der rechte Vorschau-/Verlaufsbereich lassen sich per „◀ Schmaler" / „Breiter ▶" in 60-Pixel-Schritten anpassen; „Halbe Breite" teilt das Studio dynamisch mittig zur aktuellen Fensterbreite.
 - Prompt-Zusätze für Fotorealismus, Kino-Licht, 35-mm-Film, Illustration, Architektur, Produktfotografie, Poster/Text und Vektor.
 - Modellabhängige Prompt-Präfixe und spezielle Prompt-Aufbereitung für einzelne Modellfamilien.
 - Generierungsstatus, Fortschritt und Abbruch.
@@ -94,6 +95,7 @@ Die aktuelle Katalogdefinition enthält unter anderem:
 
 - FLUX.2 Klein 4B und 9B
 - FLUX.3 Image Klein und Klein Base
+- FLUX.3.1 Image Klein (ungestillte Variante ohne Inhaltsblockade, auch für NSFW-Motive)
 - Z-Image Base, Z-Image-Turbo und eine Vektor/SVG-Variante
 - Qwen-Image 2.1 (Turbo, Basis/GGUF und BF16-Workstationvariante)
 - Qwen-Image-Edit-2511
@@ -139,6 +141,8 @@ Die Suche ist auf die Vorbereitung von Bildprompts und Referenzeingaben ausgeric
 - optionaler Filter für kommerziell nutzbare und bearbeitbare Bilder
 
 Treffer werden nach Motiv, Titel, Tags, Kategorien und weiteren Metadaten bewertet. Die Galerie zeigt Miniaturen; ein Klick öffnet die Großansicht. Die Originaldatei wird bei Bedarf separat nachgeladen. Eine Referenz wird nur angeboten, wenn das gewählte Modell laut Katalog Referenzbilder unterstützt.
+
+**Automatische Qualitätsprüfung der Treffer:** Vorschaubilder, die nicht erreichbar sind, werden automatisch aus der Galerie entfernt — angezeigt werden nur klickbare Treffer. Reichen die verfügbaren Treffer für die gewählte Anzahl nicht aus, startet die Suche bis zu zwei Nachschub-Runden mit weiterem Suchversatz (Wikimedia-Offset bzw. Openverse-Seite) und hängt neue Treffer ohne Duplikate an die Galerie an.
 
 Öffentliche Bildanbieter können Rate-Limits, zeitweilige Ausfälle, tote Bildlinks oder unvollständige Metadaten liefern. Ein Suchtreffer ist deshalb nicht automatisch ein rechtlich oder technisch verwendbares Bild. Lizenzangaben müssen vor Weiterverwendung geprüft werden.
 
@@ -203,10 +207,11 @@ Weiterführende Projekte zum Vergleich:
 - Für den Quellcode-Build: Rust stable mit MSVC-Ziel und Visual C++ Build Tools
 - Für Bildgenerierung: ausreichend RAM/VRAM für das gewählte Modell und ein passendes GPU-Backend; CPU-Fallback ist verfügbar, aber meist deutlich langsamer
 - Internet für den erstmaligen Modell-Download, optionale Web-Bildersuche und optionale CUDA-Engine-Installation
+- Bei integrierten Grafikeinheiten unter Vulkan kann bei sehr langen GPU-Berechnungen der Windows-Treiber-Timeout (Fehler 0x119, VIDEO_SCHEDULER_INTERNAL_ERROR) auslösen; Abhilfe ist ein erhöhter `TdrDelay` in der Windows-Registry (siehe Hilfe in der Anwendung, Kapitel Hardware)
 
 ## Installation für Anwender
 
-Nach erfolgreichem GitHub-Release stehen die Pakete direkt bereit: **[Setup-Installer herunterladen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Setup-0.7.8-x64.exe)** · **[Portable ZIP herunterladen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Portable-0.7.8-x64.zip)** · [SHA-256](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/SHA256SUMS.txt). Die [Release-Übersicht](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases) enthält ältere Versionen.
+Nach erfolgreichem GitHub-Release stehen die Pakete direkt bereit: **[Setup-Installer herunterladen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Setup-0.8.0-x64.exe)** · **[Portable ZIP herunterladen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Portable-0.8.0-x64.zip)** · [SHA-256](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/SHA256SUMS.txt). Die [Release-Übersicht](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases) enthält ältere Versionen.
 
 1. **Setup-Installer:** `KI-Bildstudio-Lokal-Setup-<Version>-x64.exe`
 2. **Portable ZIP:** `KI-Bildstudio-Lokal-Portable-<Version>-x64.zip` (entpacken und `START-PORTABLE.cmd` ausführen; Runtime und Engines sind enthalten).
@@ -251,7 +256,7 @@ Das Skript löst bei fehlender oder zur Projektversion unpassender `Cargo.lock` 
 
 Der Workflow [`.github/workflows/release-windows.yml`](.github/workflows/release-windows.yml) prüft Pull Requests gegen `main` mit einem vollständigen Windows-x64-Build einschließlich Tests und Installer. Bei einem passenden `v*`-Tag veröffentlicht er Installer, portable ZIP und Prüfsummen als GitHub Release.
 
-Für Version 0.7.8 wird zuerst der bereits vorbereitete Branch `release/v0.7.8-native-rust-slint` ausgecheckt. Die drei Screenshots sind bereits in `docs/screenshots/` enthalten; das Prüfskript kontrolliert nur Signaturen und SHA-256-Werte.
+Für Version 0.8.0 wird zuerst der bereits vorbereitete Branch `release/v0.8.0-native-rust-slint` ausgecheckt. Die drei Screenshots sind bereits in `docs/screenshots/` enthalten; das Prüfskript kontrolliert nur Signaturen und SHA-256-Werte.
 
 ```powershell
 cd\
@@ -259,7 +264,7 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 $Repo = 'C:\KI\KI-Bildstudio-Lokal'
 Set-Location $Repo
 git fetch origin
-$Branch = 'release/v0.7.8-native-rust-slint'
+$Branch = 'release/v0.8.0-native-rust-slint'
 if (git branch --list $Branch) {
     git switch $Branch
 } else {
@@ -274,11 +279,11 @@ if (git branch --list $Branch) {
 git status
 git diff --check
 git add -A
-git commit -m "Update KI-Bildstudio Lokal to native Rust/Slint 0.7.8"
-git push -u origin release/v0.7.8-native-rust-slint
+git commit -m "Update KI-Bildstudio Lokal to native Rust/Slint 0.8.0"
+git push -u origin release/v0.8.0-native-rust-slint
 ```
 
-Danach auf GitHub einen Pull Request des Branches gegen `main` öffnen. Erst nach erfolgreicher Windows-CI und Merge des Pull Requests wird der Tag `v0.7.8` auf `main` gesetzt und gepusht. Der Release-Workflow erstellt keine Release-Dateien, wenn Compilerprüfung, Tests, Release-Build oder Inno-Setup-Build fehlschlagen.
+Danach auf GitHub einen Pull Request des Branches gegen `main` öffnen. Erst nach erfolgreicher Windows-CI und Merge des Pull Requests wird der Tag `v0.8.0` auf `main` gesetzt und gepusht. Der Release-Workflow erstellt keine Release-Dateien, wenn Compilerprüfung, Tests, Release-Build oder Inno-Setup-Build fehlschlagen.
 
 ## Datenschutz und Lizenz
 

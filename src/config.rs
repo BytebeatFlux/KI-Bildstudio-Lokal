@@ -22,7 +22,23 @@ impl Default for SearchSources {
 #[serde(default)]
 pub struct AppConfig { pub setup_done: bool, pub output_dir: String, pub models_dir: String, pub backend_choice: String, pub sources: SearchSources }
 impl Default for AppConfig { fn default() -> Self { Self { setup_done: false, output_dir: String::new(), models_dir: String::new(), backend_choice: "auto".into(), sources: SearchSources::default() } } }
-pub fn app_data_dir() -> PathBuf { let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from(".")); let d = base.join("BytebeatFlux").join("LocalImageGen"); let _ = std::fs::create_dir_all(&d); d }
+pub fn app_data_dir() -> PathBuf {
+    // Portable-Modus: Daten neben der ausführbaren Datei speichern,
+    // damit keine Dateileichen in %LOCALAPPDATA% zurückbleiben.
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let portable = dir.join("data");
+            if std::fs::create_dir_all(&portable).is_ok() {
+                return portable;
+            }
+        }
+    }
+    // Fallback auf AppData, falls der EXE-Ordner nicht beschreibbar ist.
+    let base = dirs::data_local_dir().unwrap_or_else(|| PathBuf::from("."));
+    let d = base.join("BytebeatFlux").join("LocalImageGen");
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
 pub fn config_path() -> PathBuf { app_data_dir().join("config.json") }
 pub fn load() -> AppConfig { std::fs::read_to_string(config_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default() }
 pub fn save(cfg: &AppConfig) -> Result<(), String> { let s = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?; std::fs::write(config_path(), s).map_err(|e| e.to_string()) }

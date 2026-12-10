@@ -21,14 +21,14 @@ Set-Location $Repo
 
 # Der Release-Branch wurde bereits auf GitHub angelegt. Den vorhandenen Branch auschecken.
 git fetch origin
-$Branch = 'release/v0.7.8-native-rust-slint'
+$Branch = 'release/v0.8.0-native-rust-slint'
 if (git branch --list $Branch) {
     git switch $Branch
 } else {
     git switch --track -c $Branch "origin/$Branch"
 }
 
-Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\KI-Bildstudio-Lokal-GitHub-Update-v0.7.8-All-in-One-Installer.zip" -DestinationPath $Repo -Force
+Expand-Archive -LiteralPath "$env:USERPROFILE\Downloads\KI-Bildstudio-Lokal-GitHub-Update-v0.8.0-All-in-One-Installer.zip" -DestinationPath $Repo -Force
 Set-Location $Repo
 
 # Alte Tauri-/HTML-Dateien dieses bekannten v0.5-Repository-Stands entfernen:
@@ -49,19 +49,19 @@ git diff --check
 
 ## Release-Vorbereitung
 
-Erst wenn `cargo check --locked` und `cargo test --locked` erfolgreich sind, den Branch committen und pushen. Für den GitHub-Release wird anschließend der Tag `v0.7.8` angelegt. Der Workflow baut Windows x64, erstellt mit Inno Setup 6 den Installer, packt zusätzlich eine portable ZIP und veröffentlicht die SHA-256-Prüfsummen. Ein Release wird nur nach erfolgreichem Windows-Workflow angelegt.
+Erst wenn `cargo check --locked` und `cargo test --locked` erfolgreich sind, den Branch committen und pushen. Für den GitHub-Release wird anschließend der Tag `v0.8.0` angelegt. Der Workflow baut Windows x64, erstellt mit Inno Setup 6 den Installer, packt zusätzlich eine portable ZIP und veröffentlicht die SHA-256-Prüfsummen. Ein Release wird nur nach erfolgreichem Windows-Workflow angelegt.
 
 ```powershell
 git add -A
-git commit -m "Update KI-Bildstudio Lokal to native Rust/Slint 0.7.8"
-git push -u origin release/v0.7.8-native-rust-slint
+git commit -m "Update KI-Bildstudio Lokal to native Rust/Slint 0.8.0"
+git push -u origin release/v0.8.0-native-rust-slint
 
 # Danach auf GitHub einen Pull Request dieses Branches gegen main öffnen.
 # Erst nach erfolgreicher Windows-CI und Merge von main den Release-Tag setzen:
 git switch main
 git pull --ff-only origin main
-git tag v0.7.8
-git push origin v0.7.8
+git tag v0.8.0
+git push origin v0.8.0
 ```
 
 Der Setup-Installer enthält das Programm, die Microsoft-Visual-C++-Laufzeit und die stable-diffusion.cpp-Engines für Vulkan und CPU. Die Engines liegen geschützt neben dem Programm unter Program Files; optionale Engine-Updates werden im lokalen Benutzerprofil gespeichert. Die Portable ZIP enthält dieselben Engines und einen Starter START-PORTABLE.cmd. Nur Modellgewichte bleiben wegen Größe und unterschiedlichen Lizenzen separat; sie werden nach der Installation gezielt im Programm ausgewählt.

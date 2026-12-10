@@ -105,6 +105,15 @@ fn resolve_dir(models_dir: &str, model: &ModelManifest) -> Result<PathBuf, Strin
         children.sort();
         candidates.extend(children);
     }
+    // Rekursiv alle Unterordner auf jeder Ebene hinzufügen, damit Modelle
+    // auch in tief verschachtelten Modellordnern gefunden werden.
+    let mut all_dirs = Vec::new();
+    collect_dirs_recursive(root, &mut all_dirs);
+    for d in all_dirs {
+        if !candidates.iter().any(|c| c == &d) {
+            candidates.push(d);
+        }
+    }
     candidates.dedup();
 
     for candidate in &candidates {
@@ -126,6 +135,19 @@ fn resolve_dir(models_dir: &str, model: &ModelManifest) -> Result<PathBuf, Strin
         list,
         preferred.display()
     ))
+}
+
+/// Sammelt alle Unterordner rekursiv auf jeder Tiefe.
+fn collect_dirs_recursive(dir: &Path, out: &mut Vec<PathBuf>) {
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                out.push(path.clone());
+                collect_dirs_recursive(&path, out);
+            }
+        }
+    }
 }
 
 fn backend_assignment(cfg: &AppConfig) -> Option<&'static str> {
@@ -174,6 +196,10 @@ fn build_args(cfg: &AppConfig, model: &ModelManifest, model_dir: &Path) -> Vec<S
         "--cfg-scale".into(), model.cfg.to_string(),
     ]);
     if backend_assignment(cfg) == Some("vulkan0") && hw.vram_mb <= 4096 {
+        // iGPU mit geteiltem Speicher: großzügiges Budget (der Nutzer hat 31 GB RAM und
+        // erreicht während der Generierung nur ~14 GB). Der 0x119-Bluescreen war kein
+        // Speicher-Problem, sondern das Windows-TDR-Timeout bei langen Vulkan-Kernels —
+        // Gegenmittel: TdrDelay in der Registry (siehe Hilfe, Kapitel Hardware).
         let max_gb = ((hw.ram_gb * 0.35).round() as u64).clamp(4, 14);
         args.extend(["--max-vram".into(), format!("vulkan0={max_gb}")]);
     }
@@ -527,10 +553,24 @@ pub async fn generate_image(events: EventSender, state: &RunnerState, cfg: AppCo
         "sample_params": { "sample_steps": req.steps, "guidance": { "txt_cfg": req.cfg } }
     });
     if !req.negative_prompt.trim().is_empty() { body["negative_prompt"] = serde_json::json!(req.negative_prompt); }
-    if model.supports_ref && !req.ref_images.is_empty() { body["ref_images"] = serde_json::json!(req.ref_images); }
+    // Referenzbilder validieren: ungültige Data-URLs führen zu absurden Ergebnissen
+    // oder Server-Fehlern. Nur gut gebildete Data-URLs werden übergeben.
+    if model.supports_ref && !req.ref_images.is_empty() {
+        let valid_refs: Vec<String> = req.ref_images.iter()
+            .filter(|url| !url.trim().is_empty() && url.starts_with("data:image/"))
+            .cloned()
+            .collect();
+        if valid_refs.is_empty() {
+            return Err("Keine gültigen Referenzbilder vorhanden. Bitte Referenzbilder neu laden.".into());
+        }
+        body["ref_images"] = serde_json::json!(valid_refs);
+    }
     if let Some(init_image) = req.init_image.as_ref().filter(|value| !value.trim().is_empty()) {
         if !model.supports_ref {
             return Err(format!("Das Modell '{}' ist laut Katalog nicht für Bildbearbeitung/Vorlagen freigegeben.", model.name));
+        }
+        if !init_image.starts_with("data:image/") {
+            return Err("Die Bildvorlage ist keine gültige Bild-Data-URL.".into());
         }
         body["init_image"] = serde_json::json!(init_image);
         body["strength"] = serde_json::json!(0.72);
@@ -695,6 +735,12 @@ pub async fn run_batch(events: EventSender, state: Arc<RunnerState>, cfg: AppCon
                 continue;
             }
         };
+        // Die Data-URL vor dem Senden validieren: leer oder beschädigt führt zu Server-Fehlern.
+        if init_image.trim().is_empty() || !init_image.starts_with("data:image/") {
+            failed += 1;
+            let _ = events.send(UiEvent::BatchProgress(BatchEvt { done: index + 1, total, current: stem.into(), status: format!("Ungültige Bildvorlage für {}", stem) }));
+            continue;
+        }
         let _ = events.send(UiEvent::BatchProgress(BatchEvt { done: index, total, current: stem.into(), status: "wird mit dem lokalen Modell bearbeitet …".into() }));
         let gen_request = GenReq {
             prompt,

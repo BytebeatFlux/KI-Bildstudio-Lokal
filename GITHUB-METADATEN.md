@@ -2,7 +2,7 @@
 
 ## Empfohlene Kurzbeschreibung für das Feld „About“
 
-Native Rust/Slint-Windows-App für lokale KI-Bildgenerierung. All-in-one-Installer mit Microsoft-VC++-Runtime und CPU-/Vulkan-Engine; hardwarebewusster Modellkatalog, viele Prompt-/Bildparameter, Web- und lokale Referenzsuche, RAM-bewusster SQLite-/dHash-Katalog und Stapelverarbeitung bis 50 Bilder.
+Native Rust/Slint-Windows-App für lokale KI-Bildgenerierung. All-in-one-Installer mit Microsoft-VC++-Runtime und CPU-/Vulkan-Engine; hardwarebewusster Modellkatalog, verstellbares Studio-Layout, Web- und lokale Referenzsuche mit automatischer Ausblendung nicht verfügbarer Treffer, RAM-bewusster SQLite-/dHash-Katalog und Stapelverarbeitung bis 50 Bilder.
 
 ## Empfohlene Topics
 
@@ -14,4 +14,4 @@ Native Rust/Slint-Windows-App für lokale KI-Bildgenerierung. All-in-one-Install
 
 ## Release-Bezeichnung
 
-`KI-Bildstudio Lokal 0.7.8 – native Windows-Bildgenerierung, Referenzsuche und Stapelverarbeitung`
+`KI-Bildstudio Lokal 0.8.0 – native Windows-Bildgenerierung, Referenzsuche und Stapelverarbeitung`

@@ -6,7 +6,7 @@ KI-Bildstudio Lokal brings model selection, hardware-aware catalog filtering, lo
 
 ## Download & install
 
-**[Download Windows installer (.exe)](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Setup-0.7.8-x64.exe)** · **[Download portable ZIP](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Portable-0.7.8-x64.zip)** · [SHA-256 checksums](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/SHA256SUMS.txt) · [All releases](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases)
+**[Download Windows installer (.exe)](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Setup-0.8.0-x64.exe)** · **[Download portable ZIP](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Portable-0.8.0-x64.zip)** · [SHA-256 checksums](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/SHA256SUMS.txt) · [All releases](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases)
 
 The setup wizard installs the app, checks and installs/updates the Microsoft Visual C++ runtime, and includes the stable-diffusion.cpp **Vulkan and CPU** engines. Target PCs do not need Rust, Cargo, Python, Node.js or a browser-based UI. Setup requests administrator permission once to install the application and system runtime. The bundled engines are read-only beside the application under Program Files; optional engine updates (for example CUDA) are stored in the current user's LocalAppData.
 

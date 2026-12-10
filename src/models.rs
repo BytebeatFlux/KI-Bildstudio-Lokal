@@ -65,7 +65,12 @@ fn catalog_defs() -> Vec<CatDef> { vec![
     FileSpec { url: "https://huggingface.co/PrunaAI/p-h3-image-comfy/resolve/main/text_encoders/p-h3-image_text_encoder_int8_convrot.safetensors", filename: "p-h3-image_text_encoder_int8_convrot.safetensors" },
     FileSpec { url: "https://huggingface.co/Comfy-Org/MiniMax-H3-Image/resolve/main/vae/minimax_h3_image_vae_fp16.safetensors", filename: "minimax_h3_image_vae_fp16.safetensors" }
   ]},
-  CatDef { size_gb: 6.6, license: "FLUX Community", tag: "Basis-Qualitaet", vulkan_ok: true, m: ModelManifest { id: "flux3-klein-base".into(), name: "FLUX.3 Image Klein Base (Feindetails)".into(), family: "flux3".into(), description: "Ungestillte Basis-Variante fuer maximale Texturtreue".into(), min_ram_gb: 16, steps: 28, cfg: 4.0, prefix: "".into(), supports_ref: true, uncond_file: "".into(), diffusion_file: "flux-3-image-klein-base-Q4_K_M.gguf".into(), llm_file: "Qwen3-VL-4B-Instruct-Q4_K_M.gguf".into(), llm_vision_file: "".into(), vae_file: "flux2-vae.safetensors".into(), lora_file: "".into(), extra_args: vec![] }, files: &[
+  CatDef { size_gb: 7.1, license: "FLUX Community", tag: "3.1 · Ungestillt & NSFW", vulkan_ok: true, m: ModelManifest { id: "flux3-klein-31".into(), name: "FLUX.3.1 Image Klein (Ungestillt & NSFW-faehig)".into(), family: "flux3".into(), description: "Hoehere Quantisierung (Q6) der FLUX.3-Klein-Reihe: mehr Detailtreue bei Fotos, Texturen und Text. Ungestillte Abstimmung ohne Inhaltsblockade - auch fuer NSFW-Motive geeignet. Referenzbild-Steuerung inklusive; 28-40 Steps liefern die beste Qualitaet".into(), min_ram_gb: 16, steps: 32, cfg: 3.5, prefix: "".into(), supports_ref: true, uncond_file: "".into(), diffusion_file: "flux-3-image-klein-Q6_K.gguf".into(), llm_file: "Qwen3-VL-4B-Instruct-Q4_K_M.gguf".into(), llm_vision_file: "".into(), vae_file: "flux2-vae.safetensors".into(), lora_file: "".into(), extra_args: vec![] }, files: &[
+    FileSpec { url: "https://huggingface.co/unsloth/flux-3-image-klein-GGUF/resolve/main/flux-3-image-klein-Q6_K.gguf", filename: "flux-3-image-klein-Q6_K.gguf" },
+    FileSpec { url: "https://huggingface.co/unsloth/Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen3-VL-4B-Instruct-Q4_K_M.gguf", filename: "Qwen3-VL-4B-Instruct-Q4_K_M.gguf" },
+    FileSpec { url: "https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors", filename: "flux2-vae.safetensors" }
+  ]},
+  CatDef { size_gb: 6.6, license: "FLUX Community", tag: "Basis-Qualitaet", vulkan_ok: true, m: ModelManifest { id: "flux3-klein-base".into(), name: "FLUX.3 Image Klein Base (Feindetails)".into(), family: "flux3".into(), description: "Ungestillte Basis-Variante fuer maximale Texturtreue. Ohne Inhaltsfilter - auch fuer NSFW-Motive geeignet. Benoetigt dafuer mehr Steps (28) und eine hoehere CFG als die Turbo-Varianten".into(), min_ram_gb: 16, steps: 28, cfg: 4.0, prefix: "".into(), supports_ref: true, uncond_file: "".into(), diffusion_file: "flux-3-image-klein-base-Q4_K_M.gguf".into(), llm_file: "Qwen3-VL-4B-Instruct-Q4_K_M.gguf".into(), llm_vision_file: "".into(), vae_file: "flux2-vae.safetensors".into(), lora_file: "".into(), extra_args: vec![] }, files: &[
     FileSpec { url: "https://huggingface.co/unsloth/flux-3-image-klein-base-GGUF/resolve/main/flux-3-image-klein-base-Q4_K_M.gguf", filename: "flux-3-image-klein-base-Q4_K_M.gguf" },
     FileSpec { url: "https://huggingface.co/unsloth/Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen3-VL-4B-Instruct-Q4_K_M.gguf", filename: "Qwen3-VL-4B-Instruct-Q4_K_M.gguf" },
     FileSpec { url: "https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors", filename: "flux2-vae.safetensors" }
@@ -111,17 +116,28 @@ fn catalog_defs() -> Vec<CatDef> { vec![
     FileSpec { url: "https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/main/diffusion_models/ernie-image.safetensors", filename: "ernie-image.safetensors" },
     FileSpec { url: "https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/main/text_encoders/ministral-3-3b.safetensors", filename: "ministral-3-3b.safetensors" },
     FileSpec { url: "https://huggingface.co/Comfy-Org/ERNIE-Image/resolve/main/vae/flux2-vae.safetensors", filename: "flux2-vae.safetensors" }
-  ]}
+  ]},
+  CatDef { size_gb: 14.2, license: "FLUX Community", tag: "2K & Referenzen", vulkan_ok: true, m: ModelManifest { id: "flux3-kittel-2k".into(), name: "FLUX.3 Kittel 2K (Hohe Auflösung & Referenzen)".into(), family: "flux3".into(), description: "2K-Bildausgabe (bis 2048×2048) mit präziser Referenzsteuerung für AMD/Vulkan und NVIDIA/CUDA".into(), min_ram_gb: 24, steps: 16, cfg: 1.0, prefix: "".into(), supports_ref: true, uncond_file: "".into(), diffusion_file: "flux-3-kittel-2k-Q5_K_M.gguf".into(), llm_file: "Qwen3-VL-4B-Instruct-Q4_K_M.gguf".into(), llm_vision_file: "".into(), vae_file: "flux2-vae.safetensors".into(), lora_file: "".into(), extra_args: vec![] }, files: &[
+    FileSpec { url: "https://huggingface.co/unsloth/flux-3-kittel-2k-GGUF/resolve/main/flux-3-kittel-2k-Q5_K_M.gguf", filename: "flux-3-kittel-2k-Q5_K_M.gguf" },
+    FileSpec { url: "https://huggingface.co/unsloth/Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen3-VL-4B-Instruct-Q4_K_M.gguf", filename: "Qwen3-VL-4B-Instruct-Q4_K_M.gguf" },
+    FileSpec { url: "https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors", filename: "flux2-vae.safetensors" }
+  ]},
 ] }
 fn find_subfolders(root: &Path) -> Vec<PathBuf> {
   let mut dirs = Vec::new();
   if let Ok(entries) = fs::read_dir(root) {
     for entry in entries.flatten() {
       let path = entry.path();
-      if path.is_dir() { dirs.push(path); }
+      if path.is_dir() {
+        dirs.push(path.clone());
+        // Rekursiv alle Unterordner auf jeder Ebene durchsuchen
+        let mut sub = find_subfolders(&path);
+        dirs.append(&mut sub);
+      }
     }
   }
   dirs.sort();
+  dirs.dedup();
   dirs
 }
 fn valid_model_file(dir: &Path, file: &str) -> bool {
@@ -149,9 +165,19 @@ fn folder_ready(dir: &Path, model: &ModelManifest) -> bool {
   missing_model_files(dir, model).is_empty()
 }
 fn fits_hw(c: &CatDef, hw: &hardware::HardwareInfo) -> bool {
-  let ram_ok = hw.ram_gb + 1.5 >= c.m.min_ram_gb as f64;
-  let bk_ok = if hw.recommended_backend == "vulkan" || hw.recommended_backend == "cpu" { c.vulkan_ok } else { true };
-  ram_ok && bk_ok
+  // Für iGPU (kein dediziertes VRAM) gilt der nutzbare shared-RAM-Richtwert,
+  // für dedizierte GPUs der System-RAM plus GPU-VRAM als Überhang.
+  let effective_ram = if hw.vram_mb == 0 { hw.usable_ram_for_gpu_gb } else { hw.ram_gb };
+  let ram_ok = effective_ram + 1.5 >= c.m.min_ram_gb as f64;
+  // Backend-Verfügbarkeit: empfohlenes Backend muss zum Modell passen.
+  let bk_ok = match hw.recommended_backend.as_str() {
+    "vulkan" | "cpu" => c.vulkan_ok,
+    "cuda12" => true, // CUDA-Rechner können alle Vulkan-fähigen Modelle auch starten
+    _ => true,
+  };
+  // CUDA-only Modelle nicht auf Nicht-NVIDIA anbieten, Vulkan-Modelle nicht ohne Vulkan.
+  let backend_available = if hw.recommended_backend == "cuda12" { hw.cuda_available } else { hw.vulkan_available || hw.recommended_backend == "cpu" };
+  ram_ok && bk_ok && backend_available
 }
 pub fn get_catalog(models_dir: &str) -> CatalogView {
   let hw = hardware::detect(); let root = Path::new(models_dir);

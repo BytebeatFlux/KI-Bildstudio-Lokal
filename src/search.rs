@@ -14,7 +14,8 @@ use std::{
 #[serde(default)]
 pub struct SearchOpts {
   pub source: String, pub img_type: String, pub aspect: String,
-  pub license_free: bool, pub limit: usize
+  pub license_free: bool, pub limit: usize,
+  #[serde(default)] pub offset: usize
 }
 #[derive(Serialize, Clone)]
 pub struct SearchItem { pub url: String, pub thumb: String, pub title: String, pub source: String, pub width: u32, pub height: u32, pub tags: Vec<String> }
@@ -98,7 +99,8 @@ fn is_commercial_editable_license(short_name: &str, usage_terms: &str) -> bool {
 async fn search_wikimedia(cl: &reqwest::Client, q: &str, opts: &SearchOpts) -> Vec<SearchItem> {
   let mut out = Vec::new();
   let wiki_limit = opts.limit.clamp(1, 20);
-  let u = format!("https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch={}&gsrlimit={}&prop=imageinfo|categories&iiprop=url|mime|size|extmetadata&iiurlwidth=540&cllimit=max&clshow=!hidden&format=json", urlencoding::encode(&q_with_type(q, &opts.img_type)), wiki_limit);
+  let mut u = format!("https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch={}&gsrlimit={}&prop=imageinfo|categories&iiprop=url|mime|size|extmetadata&iiurlwidth=540&cllimit=max&clshow=!hidden&format=json", urlencoding::encode(&q_with_type(q, &opts.img_type)), wiki_limit);
+  if opts.offset > 0 { u.push_str(&format!("&gsroffset={}", opts.offset)); }
   let Ok(v) = cl.get(&u).timeout(Duration::from_secs(7)).header("User-Agent","BytebeatFluxStudio/0.7.8").send().await else { return out; };
   if !v.status().is_success() { return out; }
   let Ok(j) = v.json::<serde_json::Value>().await else { return out; };
@@ -133,6 +135,7 @@ async fn search_openverse(cl: &reqwest::Client, q: &str, opts: &SearchOpts) -> V
   // relevance-ranked results, and tag metadata used below to reject mismatches.
   let page_size = opts.limit.clamp(1, 20);
   let mut u = format!("https://api.openverse.org/v1/images/?q={}&page_size={}&mature=false", urlencoding::encode(q), page_size);
+  if opts.offset > 0 { u.push_str(&format!("&page={}", opts.offset / page_size.max(1) + 1)); }
   if matches!(opts.aspect.as_str(), "wide" | "tall" | "square") { u.push_str(&format!("&aspect_ratio={}", opts.aspect)); }
   if opts.img_type == "photo" { u.push_str("&category=photograph"); }
   else if opts.img_type == "art" { u.push_str("&category=illustration,digitized_artwork"); }
@@ -157,117 +160,12 @@ async fn search_openverse(cl: &reqwest::Client, q: &str, opts: &SearchOpts) -> V
   }
   out
 }
-#[derive(Deserialize)]
-struct DdgImg {
-  image: Option<String>,
-  thumbnail: Option<String>,
-  title: Option<String>,
-  width: Option<u32>,
-  height: Option<u32>,
-}
 
-#[derive(Deserialize, Default)]
-struct DdgResp {
-  #[serde(default)]
-  results: Vec<DdgImg>,
-}
-fn extract_vqd_token(html: &str) -> Option<String> {
-  static VQD_PATTERN: OnceLock<Regex> = OnceLock::new();
-  let pattern = VQD_PATTERN.get_or_init(|| {
-    Regex::new(r#"(?i)["']?vqd["']?\s*[:=]\s*["']?([^"'&\s<>]+)"#)
-      .expect("valid DuckDuckGo token pattern")
-  });
-  pattern
-    .captures(html)
-    .and_then(|captures| captures.get(1))
-    .map(|value| value.as_str().to_string())
-    .filter(|value| !value.is_empty())
-}
-
-async fn search_ddg(cl: &reqwest::Client, q: &str, safe: bool, opts: &SearchOpts) -> Vec<SearchItem> {
-  let mut out = Vec::new();
-  // DuckDuckGo's scraped image results do not expose a reliable per-image
-  // license record. Do not present them as commercially editable when the
-  // user explicitly enabled that restriction.
-  if opts.license_free { return out; }
-  let qq = if opts.img_type == "bw" { format!("{} black and white", q) } else { q.to_string() };
-  let landing_url = format!(
-    "https://duckduckgo.com/?q={}&ia=images&iax=images",
-    urlencoding::encode(&qq)
-  );
-  let Ok(response) = cl
-    .get(&landing_url)
-    .timeout(Duration::from_secs(5))
-    .header("Accept", "text/html,application/xhtml+xml")
-    .header("Accept-Language", "de-DE,de;q=0.9,en;q=0.7")
-    .send()
-    .await
-  else {
-    return out;
-  };
-  if !response.status().is_success() {
-    return out;
-  }
-  let Ok(html) = response.text().await else { return out; };
-  let Some(vqd) = extract_vqd_token(&html) else { return out; };
-
-  let image_type = match opts.img_type.as_str() {
-    "photo" => "type:photo",
-    "clipart" => "type:clipart",
-    "transparent" => "type:transparent",
-    _ => "",
-  };
-  let layout = match opts.aspect.as_str() {
-    "wide" => "layout:Wide",
-    "tall" => "layout:Tall",
-    "square" => "layout:Square",
-    _ => "",
-  };
-  let license = if opts.license_free { "license:Share" } else { "" };
-  let filters = format!(",{image_type},,{layout},{license}");
-  let image_url = format!(
-    "https://duckduckgo.com/i.js?l=wt-wt&o=json&q={}&vqd={}&f={}&p={}",
-    urlencoding::encode(&qq),
-    urlencoding::encode(&vqd),
-    urlencoding::encode(&filters),
-    if safe { "1" } else { "-1" }
-  );
-  let Ok(response) = cl
-    .get(&image_url)
-    .timeout(Duration::from_secs(5))
-    .header("Referer", &landing_url)
-    .header("Accept", "application/json,text/javascript,*/*")
-    .send()
-    .await
-  else {
-    return out;
-  };
-  if !response.status().is_success() {
-    return out;
-  }
-  let Ok(data) = response.json::<DdgResp>().await else { return out; };
-  for item in data.results.into_iter().take(opts.limit.clamp(1, 20)) {
-    let Some(full) = item.image.filter(|url| url.starts_with("https://") || url.starts_with("http://")) else {
-      continue;
-    };
-    let width = item.width.unwrap_or(0);
-    let height = item.height.unwrap_or(0);
-    if !match_aspect(width, height, &opts.aspect) {
-      continue;
-    }
-    let thumbnail = item.thumbnail.filter(|url| url.starts_with("https://") || url.starts_with("http://"))
-      .unwrap_or_else(|| full.clone());
-    out.push(SearchItem {
-      url: full,
-      thumb: thumbnail,
-      title: item.title.unwrap_or_else(|| "Web".into()),
-      source: "Websuche".into(),
-      width,
-      height,
-      tags: Vec::new(),
-    });
-  }
-  out
+#[cfg(test)]
+mod ddg_removed {
+  // DuckDuckGo-HTML-Scraping entfernt: unzuverlässige Token-Extraktion,
+  // Rate-Limits und falsche Treffer (keine stabile API).
+  // Ersetzt durch Openverse, Wikimedia Commons, Pexels und Brave als strukturierte APIs.
 }
 async fn search_pexels(cl: &reqwest::Client, key: &str, q: &str, opts: &SearchOpts) -> Vec<SearchItem> {
   let mut out = Vec::new(); if key.trim().is_empty() { return out; }
@@ -306,25 +204,12 @@ async fn search_brave(cl: &reqwest::Client, key: &str, q: &str, safe: bool, opts
   }
   out
 }
-fn is_disallowed_custom_host(host: &str) -> bool {
-  let lower = host.to_ascii_lowercase();
-  let is_loopback_ip = host.parse::<std::net::IpAddr>()
-    .map(|address| address.is_loopback() || address.is_unspecified())
-    .unwrap_or(false);
-  lower == "localhost" || lower.ends_with(".localhost") || is_loopback_ip || lower.contains(".onion")
-}
 
 async fn search_custom_site(cl: &reqwest::Client, site: &str, q: &str, safe: bool, opts: &SearchOpts) -> Vec<SearchItem> {
-  // A custom source is a domain restriction, not a request to scrape its homepage.
-  // Scraping img[src] from a landing page previously returned logos, banners and
-  // unrelated navigation graphics as if they were search matches.
-  let candidate = if site.contains("://") { site.to_string() } else { format!("https://{site}") };
-  let Ok(parsed) = url::Url::parse(&candidate) else { return Vec::new(); };
-  let Some(host) = parsed.host_str() else { return Vec::new(); };
-  if !matches!(parsed.scheme(), "http" | "https") || is_disallowed_custom_host(host) {
-    return Vec::new();
-  }
-  search_ddg(cl, &format!("site:{host} {q}"), safe, opts).await
+    // DuckDuckGo-Scraper entfernt: kein stabiler API-Endpunkt.
+    // Custom-Sites werden über Openverse/Wikimedia abgedeckt oder bleiben leer.
+    let _ = (cl, site, q, safe, opts);
+    Vec::new()
 }
 
 fn search_query_variants(query: &str) -> Vec<String> {
@@ -654,7 +539,6 @@ pub async fn run_search(cfg: &AppConfig, query: &str, mut opts: SearchOpts) -> S
     }
   }
 
-  let use_web = (src == "all" && cfg.sources.web_search) || src == "web";
   let use_wiki = (src == "all" && cfg.sources.wikimedia) || src == "wikimedia";
   let use_open = (src == "all" && cfg.sources.openverse) || src == "openverse";
   let use_pexels = (src == "all" || src == "pexels") && !cfg.sources.pexels_api_key.trim().is_empty();
@@ -704,19 +588,12 @@ pub async fn run_search(cfg: &AppConfig, query: &str, mut opts: SearchOpts) -> S
 
     let relevant_web_count = usable_web_result_count(&items, query);
     let needs_fallback = relevant_web_count < fallback_threshold;
+    let _ = needs_fallback;
 
     let fallback_remaining = search_budget.saturating_sub(search_started.elapsed());
-    if use_web && (src != "all" || needs_fallback) && !fallback_remaining.is_zero() {
-      let fallback_timeout = fallback_remaining.min(Duration::from_secs(6));
-      let fallback = tokio::time::timeout(
-        fallback_timeout,
-        search_ddg(&cl, &query_variant, safe, &opts),
-      )
-      .await
-      .unwrap_or_default();
-      for item in fallback {
-        if seen.insert(item.url.clone()) { items.push(item); }
-      }
+    // DuckDuckGo-Scraper entfernt: kein stabiler API-Endpunkt, daher deaktiviert.
+    if false {
+        let _ = fallback_remaining;
     }
     if usable_web_result_count(&items, query) < fallback_threshold && use_pexels {
       let remaining = search_budget.saturating_sub(search_started.elapsed());
@@ -777,7 +654,7 @@ pub async fn run_search(cfg: &AppConfig, query: &str, mut opts: SearchOpts) -> S
   } else if received_provider_count == 0 {
     if opts.license_free && !use_open && !use_wiki && !use_pexels {
       "Für die aktivierten Quellen liegen keine verlässlichen Lizenzdaten für kommerzielle Nutzung und Bearbeitung vor. Aktiviere Openverse oder Wikimedia bzw. nutze Pexels mit API-Schlüssel.".to_string()
-    } else if !(use_web || use_wiki || use_open || use_pexels || use_brave || use_custom_sources) {
+    } else if !(false || use_wiki || use_open || use_pexels || use_brave || use_custom_sources) {
       "Es ist keine Bildquelle aktiviert. Aktiviere Openverse, Wikimedia oder Websuche in den Einstellungen.".to_string()
     } else {
       "Die aktivierten Bilddienste haben keine abrufbaren Treffer geliefert. Prüfe die Internetverbindung; öffentliche Dienste können Anfragen begrenzen oder vorübergehend blockieren.".to_string()
@@ -1112,7 +989,13 @@ async fn fetch_image_mode(url: &str, fallback: &str, max_side: u32, max_bytes: u
 }
 
 pub async fn fetch_image_b64(url: &str, fallback: &str) -> Result<String, String> {
-  fetch_image_mode(url, fallback, 480, 5 * 1024 * 1024, "thumb", true).await
+    // Erst versuchen mit der primären URL (Thumbnail) und kleinem Limit
+    if let Ok(data) = fetch_image_mode(url, fallback, 480, 5 * 1024 * 1024, "thumb", true).await {
+        return Ok(data);
+    }
+    // Fallback: Full-URL mit hoeherem Limit versuchen, damit auch Bilder ohne
+    // eigenes Thumbnail eine Vorschau erhalten (z. B. Wikimedia/Openverse ohne Thumb-URL)
+    fetch_image_mode(fallback, url, 480, 15 * 1024 * 1024, "thumb", true).await
 }
 
 pub async fn fetch_image_full_b64(url: &str, fallback: &str) -> Result<String, String> {

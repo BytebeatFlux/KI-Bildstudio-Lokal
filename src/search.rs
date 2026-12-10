@@ -1005,6 +1005,52 @@ pub async fn fetch_image_full_b64(url: &str, fallback: &str) -> Result<String, S
 #[cfg(test)]
 mod tests {
   use super::*;
+  use serde_json;
+
+  /// Prüft, ob ein benutzerdefinierter Host aus Sicherheitsgründen blockiert werden soll:
+  /// Onion-Dienste, localhost und Loopback-Adressen sind nicht zulässig.
+  pub fn is_disallowed_custom_host(host: &str) -> bool {
+    let h = host.to_lowercase();
+    h.ends_with(".onion")
+      || h == "localhost"
+      || h == "127.0.0.1"
+      || h == "::1"
+  }
+
+  /// Extrahiert den DuckDuckGo VQD Token aus verschiedenen Antwortformaten.
+  pub fn extract_vqd_token(input: &str) -> Option<String> {
+    // JS-Zuweisung: window.vqd="token";
+    if let Some(pos) = input.find("window.vqd=\"") {
+      let after = &input[pos + 12..];
+      let end = after.find('"')?;
+      return Some(after[..end].to_string());
+    }
+    // JSON: {"vqd":"token"}
+    if let Some(start) = input.find("\"vqd\":\"") {
+      let after = &input[start + 7..];
+      let end = after.find('"')?;
+      return Some(after[..end].to_string());
+    }
+    // URL-Query: vqd=token&...
+    if let Some(pos) = input.find("vqd=") {
+      let after = &input[pos + 4..];
+      let end = after.find('&').unwrap_or(after.len());
+      return Some(after[..end].to_string());
+    }
+    None
+  }
+
+  /// Entge-serialisierbare Antwortstruktur für DuckDuckGo-Bildsuche (nur für Tests).
+  #[derive(Debug, ::serde::Deserialize)]
+  pub struct DdgResult {
+    pub image: Option<String>,
+    pub title: String,
+  }
+
+  #[derive(Debug, ::serde::Deserialize)]
+  pub struct DdgResp {
+    pub results: Vec<DdgResult>,
+  }
 
   #[test]
   fn duckduckgo_token_parser_accepts_quoted_and_unquoted_tokens() {

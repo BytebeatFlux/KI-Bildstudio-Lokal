@@ -802,8 +802,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut search_thumb_data: Vec<String> = Vec::new();
         let mut search_total_received = 0usize;
         let mut search_refill_rounds = 0usize;
-        let mut search_preview_loaded = 0usize;
-        let mut search_preview_failed = 0usize;
+        let mut _search_preview_loaded = 0usize;
+        let mut _search_preview_failed = 0usize;
         let mut search_preview_total = 0usize;
         let mut search_preview_error = String::new();
         // Dirty-Flag: das sichtbare Grid wird max. einmal pro Timer-Tick neu gebaut,
@@ -955,8 +955,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         active_search_generation = generation;
                         ui.set_zoom_open(false);
                         ui.set_zoom_original_ready(false);
-                        search_preview_loaded = 0;
-                        search_preview_failed = 0;
+                        _search_preview_loaded = 0;
+                        _search_preview_failed = 0;
                         search_preview_error.clear();
                         let count = result.items.len();
                         search_preview_total = count;
@@ -1007,11 +1007,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         }
                                     }
                                 }
-                                search_preview_loaded += 1;
+                                _search_preview_loaded += 1;
                             }
                             Err(error) => {
                                 search_thumb_status[index] = 2;
-                                search_preview_failed += 1;
+                                _search_preview_failed += 1;
                                 if search_preview_error.is_empty() { search_preview_error = error.chars().take(100).collect(); }
                             }
                         }
@@ -1125,7 +1125,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         Ok(image) => { if let Some(card) = active_search_cards.get_mut(index) { card.preview = image; } }
                         Err(error) => {
                             search_thumb_status[index] = 2;
-                            search_preview_failed += 1;
+                            _search_preview_failed += 1;
                             if search_preview_error.is_empty() { search_preview_error = error.chars().take(100).collect(); }
                         }
                     }

@@ -1,5 +1,15 @@
 # Änderungsprotokoll
 
+## Version 0.8.0 – UI-Überarbeitung, Suchqualität und GPU-Stabilität
+
+- Studio-Oberfläche neu aufgebaut (absolutes Layout): kein Überlappen von Elementen mehr; linker Steuerungs- und rechter Vorschau-Bereich sind unabhängig in der Breite einstellbar („◀ Schmaler" / „Breiter ▶" / „Halbe Breite").
+- Hilfe-Seite als gegliederte Karten (9 Abschnitte) statt fortlaufender Textwand.
+- Online-Bildsuche: nicht erreichbare Vorschaubilder werden automatisch ausgeblendet; nur klickbare Treffer bleiben sichtbaren. Reichen die Treffer nicht für die gewünschte Anzahl, startet automatisch bis zu zwei Nachschub-Runden mit weiterem Suchversatz (Wikimedia-Offset bzw. Openverse-Seiten); Duplikate werden gefiltert.
+- Suchtreffer-Raster, Modellkatalog und Bildstapel scrollen stabil (keine verschachtelten Scroll-Container mehr); Thumbnail-Dekodierung ist auf max. drei Bilder pro UI-Takt gedrosselt, damit die Oberfläche auch bei 100+ Treffern bedienbar bleibt.
+- Modellkatalog: FLUX.3.1 Image Klein (ungestillt, NSFW-fähig, Q6) ergänzt; Karten mit klaren Textzeilen statt kleiner Badges, größere Schriften.
+- GPU-Stabilität: Bei Vulkan auf integrierten Grafikeinheiten wird ein definiertes VRAM-Budget gesetzt; die Hilfe erklärt den Windows-Treiber-Timeout-Fehler 0x119 (VIDEO_SCHEDULER_INTERNAL_ERROR) und die Gegenmaßnahme TdrDelay=10 in der Registry.
+- Bildstapel: Schnellbausteine für Stapel-Zwecke neu zusammengestellt (S/W kolorieren + Upscale, Foto restaurieren, Details hochrechnen, Gesichter restaurieren, Rauschen entfernen).
+
 ## Version 0.7.8 – GitHub- und Windows-Release-Vorbereitung
 
 - Ausführliche deutsche und englische Projektbeschreibung mit Einstellungen, Stapelverarbeitung, RAM-/Speicherstrategie, lokalem Bildkatalog und Funktionsvergleich ergänzt.

@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app_types;
 mod config;
 mod engine;
 mod events;
@@ -9,73 +10,20 @@ mod local_db;
 mod models;
 mod runner;
 mod search;
+mod ui_helpers;
 
-use events::{BatchFilePreview, UiEvent};
+use app_types::{BatchImageState, HistoryEntry};
+use events::{UiEvent};
 use runner::{BatchItemReq, BatchReq, GenReq, RunnerState};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
-use std::{future::Future, path::{Path, PathBuf}, fs, hash::{Hash, Hasher}, collections::{hash_map::DefaultHasher, HashSet}, sync::{atomic::{AtomicBool, AtomicUsize, Ordering}, mpsc, Arc, Mutex}, thread, time::Duration};
-use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
-use futures_util::stream::{self, StreamExt};
+use std::{collections::HashSet, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicUsize, Ordering}, mpsc, Arc, Mutex}, thread, time::Duration};
+
+use crate::ui_helpers::{
+    batch_path_key, reference_data_url, slint_image_from_data_url, spawn_async, strings, queue_batch_paths,
+};
+use futures_util::{stream, StreamExt};
 
 slint::include_modules!();
-
-#[derive(Clone)]
-struct HistoryEntry {
-    data_url: String,
-    saved_path: String,
-    seed: i64,
-    prompt: String,
-    negative: String,
-    width: u32,
-    height: u32,
-    steps: u32,
-    cfg: f32,
-}
-
-#[derive(Clone)]
-struct BatchImageState {
-    path: PathBuf,
-    name: String,
-    preview_data_url: String,
-    prompt: String,
-}
-
-fn strings(values: impl IntoIterator<Item = String>) -> ModelRc<SharedString> {
-    ModelRc::new(VecModel::from(values.into_iter().map(SharedString::from).collect::<Vec<_>>()))
-}
-
-// Slint loads local image resources reliably. Decode the actual data URL first, normalize it
-// to PNG and place it in a stable temporary cache; this avoids depending on a transient or
-// differently named engine output file.
-fn slint_image_from_data_url(data_url: &str, cache_name: &str) -> Result<slint::Image, String> {
-    let encoded = data_url.split_once(',').map(|(_, payload)| payload).unwrap_or(data_url);
-    let raw = image_utils::decode_base64_bounded(encoded)?;
-    let decoded = image_utils::decode_bytes(&raw)?;
-    let preview = decoded.thumbnail(1600, 1600);
-    let cache_dir = std::env::temp_dir().join("KI-Bildstudio-Lokal").join("image-cache");
-    fs::create_dir_all(&cache_dir).map_err(|e| format!("Bildcache kann nicht angelegt werden: {e}"))?;
-    let safe_name = cache_name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect::<String>();
-    // Include a content hash: the same index (for example reference_0) can point to a
-    // different image after an item is removed or the history list is reordered.
-    // A unique immutable filename also avoids stale image-cache entries in the UI toolkit.
-    let mut hasher = DefaultHasher::new();
-    data_url.hash(&mut hasher);
-    let path = cache_dir.join(format!("{safe_name}_{:016x}.png", hasher.finish()));
-    let cached_is_valid = path.exists() && image_utils::open_path(&path).is_ok();
-    if !cached_is_valid {
-        if path.exists() { let _ = fs::remove_file(&path); }
-        preview.save(&path).map_err(|e| format!("Bildvorschau kann nicht gespeichert werden: {e}"))?;
-    }
-    slint::Image::load_from_path(&path).map_err(|e| format!("Bildvorschau kann nicht angezeigt werden: {e}"))
-}
-
-fn make_reference_cards(refs: &[String], placeholder: &slint::Image) -> Vec<ReferenceCard> {
-    refs.iter().enumerate().map(|(index, data)| ReferenceCard {
-        index: index as i32,
-        preview: slint_image_from_data_url(data, &format!("reference_{index}"))
-            .unwrap_or_else(|_| placeholder.clone()),
-    }).collect()
-}
 
 fn make_history_cards(history: &[HistoryEntry], placeholder: &slint::Image) -> Vec<HistoryCard> {
     history.iter().enumerate().map(|(index, item)| HistoryCard {
@@ -87,109 +35,7 @@ fn make_history_cards(history: &[HistoryEntry], placeholder: &slint::Image) -> V
     }).collect()
 }
 
-fn make_batch_cards(images: &[BatchImageState], placeholder: &slint::Image) -> (Vec<BatchImageCard>, usize) {
-    let mut preview_failures = 0usize;
-    let cards = images.iter().enumerate().map(|(index, item)| {
-        let preview = match slint_image_from_data_url(&item.preview_data_url, &format!("batch_{index}")) {
-            Ok(image) => image,
-            Err(_) => { preview_failures += 1; placeholder.clone() }
-        };
-        BatchImageCard {
-            index: index as i32,
-            name: item.name.clone().into(),
-            prompt: item.prompt.clone().into(),
-            preview,
-        }
-    }).collect();
-    (cards, preview_failures)
-}
-
-fn batch_path_key(path: &Path) -> String {
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf()).to_string_lossy().to_lowercase()
-}
-
-fn prepare_batch_preview(path: &Path) -> Result<BatchFilePreview, String> {
-    let extension = path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
-    if !matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "webp" | "bmp") {
-        return Err("Dateiformat nicht unterstützt (PNG, JPG, WEBP oder BMP verwenden)".into());
-    }
-    let decoded = image_utils::open_path(path)?;
-    let thumbnail = decoded.thumbnail(420, 300);
-    let mut buffer = std::io::Cursor::new(Vec::new());
-    thumbnail.write_to(&mut buffer, image::ImageFormat::Png).map_err(|error| format!("Miniatur konnte nicht erstellt werden: {error}"))?;
-    let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
-    Ok(BatchFilePreview {
-        path: path.to_string_lossy().to_string(),
-        name,
-        data_url: format!("data:image/png;base64,{}", B64.encode(buffer.into_inner())),
-    })
-}
-
-fn queue_batch_paths(
-    paths: Vec<PathBuf>,
-    batch_images: Arc<Mutex<Vec<BatchImageState>>>,
-    pending: Arc<Mutex<HashSet<String>>>,
-    generation: Arc<AtomicUsize>,
-    events: mpsc::Sender<UiEvent>,
-    initial_prompt: String,
-    individual_prompts: bool,
-    weak: slint::Weak<MainWindow>,
-) {
-    if paths.is_empty() { return; }
-    let existing = batch_images.lock().map(|items| items.iter().map(|item| batch_path_key(&item.path)).collect::<HashSet<_>>()).unwrap_or_default();
-    let mut accepted_paths = Vec::new();
-    let mut rejected = Vec::new();
-    let mut seen = existing;
-    let mut pending_guard = match pending.lock() { Ok(value) => value, Err(_) => return };
-    let mut available = 50usize.saturating_sub(seen.len().saturating_add(pending_guard.len()));
-    for path in paths {
-        if !path.is_file() { rejected.push(format!("{} – keine Datei", path.display())); continue; }
-        let key = batch_path_key(&path);
-        if seen.contains(&key) || pending_guard.contains(&key) { continue; }
-        if available == 0 { rejected.push("Maximal 50 Bilder pro Stapel; weitere Dateien wurden ausgelassen".into()); continue; }
-        let ext = path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
-        if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "bmp") {
-            rejected.push(format!("{} – nicht unterstütztes Format", path.file_name().unwrap_or_default().to_string_lossy()));
-            continue;
-        }
-        pending_guard.insert(key.clone());
-        seen.insert(key);
-        accepted_paths.push(path);
-        available -= 1;
-    }
-    drop(pending_guard);
-
-    if accepted_paths.is_empty() {
-        if let Some(ui) = weak.upgrade() {
-            let message = if rejected.is_empty() { "Keine neuen Bilddateien hinzugefügt".to_string() } else { format!("Keine Bilder hinzugefügt: {}", rejected.iter().take(3).cloned().collect::<Vec<_>>().join("; ")) };
-            ui.set_status_text(message.into());
-        }
-        return;
-    }
-    let attempted = accepted_paths.iter().map(|path| batch_path_key(path)).collect::<Vec<_>>();
-    let generation_id = generation.load(Ordering::SeqCst);
-    if let Some(ui) = weak.upgrade() {
-        ui.set_status_text(format!("{} Bilddatei(en) werden geprüft und als Miniaturen vorbereitet …", accepted_paths.len()).into());
-    }
-    thread::spawn(move || {
-        let mut prepared = Vec::new();
-        for path in accepted_paths {
-            match prepare_batch_preview(&path) {
-                Ok(item) => prepared.push(item),
-                Err(error) => rejected.push(format!("{} – {error}", path.file_name().unwrap_or_default().to_string_lossy())),
-            }
-        }
-        let _ = events.send(UiEvent::BatchFilesReady {
-            items: prepared,
-            rejected,
-            attempted,
-            generation: generation_id,
-            initial_prompt,
-            individual_prompts,
-        });
-    });
-}
-
+/// Erstellt Katalogkarten aus Katalog-Items mit Such- und Filterlogik.
 fn make_catalog_cards(items: &[models::CatalogItem], query: &str, filter: i32) -> Vec<CatalogCard> {
     let q = query.trim().to_lowercase();
     items.iter().filter(|item| {
@@ -207,6 +53,86 @@ fn make_catalog_cards(items: &[models::CatalogItem], query: &str, filter: i32) -
         license: m.license.clone().into(), tag: m.tag.clone().into(), speed: m.speed.clone().into(),
         installed: m.installed, supports_ref: m.supports_ref,
     }).collect()
+}
+
+/// Erstellt Referenzkarten aus Data-URLs.
+fn make_reference_cards(refs: &[String], placeholder: &slint::Image) -> Vec<ReferenceCard> {
+    refs.iter().enumerate().map(|(index, data)| ReferenceCard {
+        index: index as i32,
+        preview: slint_image_from_data_url(data, &format!("reference_{index}"))
+            .unwrap_or_else(|_| placeholder.clone()),
+    }).collect()
+}
+
+/// Baut das sichtbare Such-Grid NUR aus Karten mit erfolgreich geladener Vorschau.
+/// Nicht verfügbare Bilder verschwinden vollständig; display_map merkt sich für jede
+/// angezeigte Karte ihren Ursprungs-Index (für Klick → Originalbild / Referenz).
+fn rebuild_filtered_grid(
+    ui: &MainWindow,
+    cards: &[SearchCard],
+    status: &[u8],
+    display_map: &Arc<Mutex<Vec<usize>>>,
+) {
+    let mut display_cards: Vec<SearchCard> = Vec::new();
+    let mut map: Vec<usize> = Vec::new();
+    for (src_index, (card, st)) in cards.iter().zip(status.iter()).enumerate() {
+        if *st == 1 {
+            map.push(src_index);
+            display_cards.push(SearchCard {
+                index: (map.len() - 1) as i32,
+                title: card.title.clone(),
+                subtitle: card.subtitle.clone(),
+                preview: card.preview.clone(),
+            });
+        }
+    }
+    if let Ok(mut m) = display_map.lock() { *m = map; }
+    ui.set_search_cards(ModelRc::new(VecModel::from(display_cards)));
+}
+
+/// Lädt Vorschaubilder einer Such-Charge parallel (max. 5 gleichzeitig) und sendet
+/// die Base64-Daten einzeln. Die Dekodierung passiert gedrosselt im Timer
+/// (siehe Tick-Ende in main), damit der UI-Thread reaktiv bleibt.
+fn fetch_search_thumbs(
+    events: events::EventSender,
+    generation: usize,
+    items: Vec<search::SearchItem>,
+    base_index: usize,
+) {
+    let count = items.len();
+    let tx = events;
+    spawn_async(async move {
+        let tasks = stream::iter(items.into_iter().enumerate())
+            .map(|(i, item)| async move {
+                let identity = item.url.clone();
+                let preview = search::fetch_image_b64(&item.thumb, &item.url).await;
+                (base_index + i, identity, preview)
+            })
+            .buffer_unordered(5);
+        futures_util::pin_mut!(tasks);
+        while let Some((index, url, preview)) = tasks.next().await {
+            let _ = tx.send(UiEvent::SearchPreviewReady { generation, index, url, preview });
+        }
+        let _ = tx.send(UiEvent::SearchPreviewsFinished { generation, total: count });
+    }, |_| {});
+}
+
+/// Erstellt Batch-Bildkarten aus Batch-Image-States.
+fn make_batch_cards(images: &[BatchImageState], placeholder: &slint::Image) -> (Vec<BatchImageCard>, usize) {
+    let mut preview_failures = 0usize;
+    let cards = images.iter().enumerate().map(|(index, item)| {
+        let preview = match slint_image_from_data_url(&item.preview_data_url, &format!("batch_{index}")) {
+            Ok(image) => image,
+            Err(_) => { preview_failures += 1; placeholder.clone() }
+        };
+        BatchImageCard {
+            index: index as i32,
+            name: item.name.clone().into(),
+            prompt: item.prompt.clone().into(),
+            preview,
+        }
+    }).collect();
+    (cards, preview_failures)
 }
 
 fn refresh_model_data(ui: &MainWindow, cfg: &config::AppConfig, ready: &Arc<Mutex<Vec<models::ModelManifest>>>, catalog: &Arc<Mutex<Vec<models::CatalogItem>>>) {
@@ -241,28 +167,6 @@ fn refresh_model_data(ui: &MainWindow, cfg: &config::AppConfig, ready: &Arc<Mute
     }
 }
 
-fn spawn_async<F, T>(future: F, done: impl FnOnce(T) + Send + 'static)
-where F: Future<Output = T> + Send + 'static, T: Send + 'static {
-    thread::spawn(move || {
-        let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-            Ok(runtime) => runtime,
-            Err(error) => {
-                eprintln!("Tokio-Runtime für Hintergrundaufgabe konnte nicht gestartet werden: {error}");
-                return;
-            }
-        };
-        let result = runtime.block_on(future);
-        done(result);
-    });
-}
-
-fn reference_data_url(path: &Path) -> Result<String, String> {
-    let image = image_utils::open_path(path)?.thumbnail(768, 768);
-    let mut cursor = std::io::Cursor::new(Vec::new());
-    image.write_to(&mut cursor, image::ImageFormat::Png).map_err(|e| e.to_string())?;
-    Ok(format!("data:image/png;base64,{}", B64.encode(cursor.into_inner())))
-}
-
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = MainWindow::new()?;
     let (events_tx, events_rx) = mpsc::channel::<UiEvent>();
@@ -278,6 +182,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let batch_pending = Arc::new(Mutex::new(HashSet::<String>::new()));
     let batch_import_generation = Arc::new(AtomicUsize::new(0));
     let search_generation = Arc::new(AtomicUsize::new(0));
+    // Mapping Anzeige-Index → Ursprungs-Index für das gefilterte Such-Grid.
+    let search_display_map = Arc::new(Mutex::new(Vec::<usize>::new()));
+    // Letzte Suchanfrage (Query + Optionen) für den automatischen Nachschub.
+    let search_last_opts = Arc::new(Mutex::new(Option::<search::SearchOpts>::None));
+    let search_last_query = Arc::new(Mutex::new(String::new()));
     let stopping = Arc::new(AtomicBool::new(false));
 
     if let Ok(cfg) = cfg_state.lock() {
@@ -353,7 +262,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .add_filter("Bilddateien", &["png", "jpg", "jpeg", "webp", "bmp"]).pick_files() {
                 let prompt = weak.upgrade().map(|ui| ui.get_batch_prompt().to_string()).unwrap_or_default();
                 let individual = weak.upgrade().map(|ui| ui.get_batch_individual_prompts()).unwrap_or(false);
-                queue_batch_paths(paths, images.clone(), pending.clone(), generation.clone(), events.clone(), prompt, individual, weak.clone());
+                queue_batch_paths(paths, images.clone(), pending.clone(), generation.clone(), events.clone(), prompt, individual);
             }
         }
     });
@@ -368,7 +277,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             let prompt = weak.upgrade().map(|ui| ui.get_batch_prompt().to_string()).unwrap_or_default();
             let individual = weak.upgrade().map(|ui| ui.get_batch_individual_prompts()).unwrap_or(false);
-            queue_batch_paths(paths, images.clone(), pending.clone(), generation.clone(), events.clone(), prompt, individual, weak.clone());
+            queue_batch_paths(paths, images.clone(), pending.clone(), generation.clone(), events.clone(), prompt, individual);
         }
     });
     ui.on_remove_batch_image({ let weak = ui.as_weak(); let images = batch_images.clone(); move |index| {
@@ -642,13 +551,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ui.set_reference_cards(ModelRc::new(VecModel::from(cards)));
         }
     }});
-    ui.on_add_search_reference({ let tx = events_tx.clone(); let items = search_items.clone(); let weak = ui.as_weak(); move |index| {
+    ui.on_add_search_reference({ let tx = events_tx.clone(); let items = search_items.clone(); let display_map = search_display_map.clone(); let weak = ui.as_weak(); move |index| {
         let Some(ui) = weak.upgrade() else { return; };
         if !ui.get_model_supports_reference() {
             ui.set_status_text("Das aktuell ausgewählte Modell unterstützt keine Referenzbilder. Wähle zuerst ein Edit-/Image-to-Image-Modell.".into());
             return;
         }
-        let selected = items.lock().ok().and_then(|items| items.get(index as usize).map(|item| (item.url.clone(), item.thumb.clone(), item.title.clone())));
+        // Anzeige-Index → Ursprungs-Index auflösen (Grid zeigt nur verfügbare Bilder).
+        let source_index = display_map.lock().ok()
+            .and_then(|map| map.get(index as usize).copied())
+            .unwrap_or(index as usize);
+        let selected = items.lock().ok().and_then(|items| items.get(source_index).map(|item| (item.url.clone(), item.thumb.clone(), item.title.clone())));
         if let Some((url, thumb, title)) = selected {
             ui.set_status_text(format!("Lade das Originalbild für die Referenz: {title} …").into());
             let events = tx.clone();
@@ -801,9 +714,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     ui.on_cancel_batch({ let state = runner_state.clone(); move || { state.batch_cancel.store(true, Ordering::SeqCst); }});
     ui.on_choose_preset({ let weak = ui.as_weak(); move |prompt| if let Some(ui) = weak.upgrade() { ui.set_prompt_text(prompt); }});
+    ui.on_choose_batch_preset({ let weak = ui.as_weak(); move |prompt| if let Some(ui) = weak.upgrade() { ui.set_batch_prompt(prompt); }});
+    ui.on_toggle_presets({ let weak = ui.as_weak(); move || { if let Some(ui) = weak.upgrade() { let current = ui.get_presets_expanded(); ui.set_presets_expanded(!current); } } });
     ui.on_clear_prompt({ let weak = ui.as_weak(); move || if let Some(ui) = weak.upgrade() { ui.set_prompt_text("".into()); }});
     ui.on_open_output({ let cfg = cfg_state.clone(); move || { let path = cfg.lock().map(|c| c.output_dir.clone()).unwrap_or_default(); if !path.is_empty() { let _ = std::process::Command::new("explorer").arg(path).spawn(); } }});
-    ui.on_search_images({ let tx = events_tx.clone(); let cfg = cfg_state.clone(); let weak = ui.as_weak(); let generation = search_generation.clone(); move |query, source, img_type, aspect, limit, license_free| {
+    ui.on_search_images({ let tx = events_tx.clone(); let cfg = cfg_state.clone(); let weak = ui.as_weak(); let generation = search_generation.clone(); let last_opts = search_last_opts.clone(); let last_query = search_last_query.clone(); move |query, source, img_type, aspect, limit, license_free| {
         let q = if query.trim().is_empty() { weak.upgrade().map(|u| u.get_prompt_text().to_string()).unwrap_or_default() } else { query.to_string() };
         if q.trim().is_empty() { if let Some(ui) = weak.upgrade() { ui.set_status_text("Bitte einen Suchbegriff oder Prompt eingeben".into()); } return; }
         let request_generation = generation.fetch_add(1, Ordering::SeqCst) + 1;
@@ -812,17 +727,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ui.set_status_text("Bildquellen werden durchsucht …".into());
         }
         let cfg = cfg.lock().map(|c| c.clone()).unwrap_or_default(); let events = tx.clone();
-        let opts = search::SearchOpts { source: source.to_string(), img_type: img_type.to_string(), aspect: aspect.to_string(), license_free, limit: limit.max(1) as usize };
+        let opts = search::SearchOpts { source: source.to_string(), img_type: img_type.to_string(), aspect: aspect.to_string(), license_free, limit: limit.max(1) as usize, offset: 0 };
+        // Für den automatischen Nachschub merken wir uns Query und Optionen.
+        if let Ok(mut slot) = last_opts.lock() { *slot = Some(opts.clone()); }
+        if let Ok(mut slot) = last_query.lock() { *slot = q.clone(); }
         spawn_async(async move { search::run_search(&cfg, &q, opts).await }, move |result| { let _ = events.send(UiEvent::SearchFinished { generation: request_generation, result }); });
     }});
     ui.on_clear_search_results({
         let items = search_items.clone();
         let generation = search_generation.clone();
+        let display_map = search_display_map.clone();
         let weak = ui.as_weak();
         move || {
             // Invalidate in-flight preview and original-image jobs before clearing.
             generation.fetch_add(1, Ordering::SeqCst);
             if let Ok(mut values) = items.lock() { values.clear(); }
+            if let Ok(mut map) = display_map.lock() { map.clear(); }
             if let Some(ui) = weak.upgrade() {
                 ui.set_search_cards(ModelRc::new(VecModel::from(Vec::<SearchCard>::new())));
                 ui.set_search_result_names(strings(Vec::new()));
@@ -837,9 +757,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let items = search_items.clone();
         let events = events_tx.clone();
         let generation = search_generation.clone();
+        let display_map = search_display_map.clone();
         let weak = ui.as_weak();
         move |index| {
-            let selected = items.lock().ok().and_then(|values| values.get(index as usize).cloned());
+            // Anzeige-Index → Ursprungs-Index auflösen (Grid zeigt nur verfügbare Bilder).
+            let source_index = display_map.lock().ok()
+                .and_then(|map| map.get(index as usize).copied())
+                .unwrap_or(index as usize);
+            let selected = items.lock().ok().and_then(|values| values.get(source_index).cloned());
             let Some(item) = selected else { return; };
             let request_generation = generation.load(Ordering::SeqCst);
             let image_url = item.url.clone();
@@ -848,6 +773,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             let tx = events.clone();
             spawn_async(async move {
+                // Nur Fetch — die Dekodierung passiert im Timer-Handler (slint::Image ist
+                // nicht Send und kann nicht über Thread-Grenzen transportiert werden).
                 search::fetch_image_full_b64(&item.url, &item.thumb).await
             }, move |result| {
                 let _ = tx.send(UiEvent::SearchOriginalReady { generation: request_generation, index: index as usize, url: image_url, result });
@@ -862,14 +789,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let server_state = runner_state.clone();
         let thumb_events = events_tx.clone();
         let live_search_generation = search_generation.clone();
+        let display_map = search_display_map.clone();
+        let last_opts = search_last_opts.clone();
+        let last_query = search_last_query.clone();
         let mut active_search_generation = 0usize;
         let mut active_search_cards: Vec<SearchCard> = Vec::new();
-        // Track the exact cards with a successfully decoded thumbnail. A failed
-        // full-size fetch must never open the application logo or a blank image.
+        // Thumbnail-Status je Treffer: 0 = lädt, 1 = verfügbar, 2 = fehlgeschlagen.
+        // Das sichtbare Grid enthält ausschließlich Karten mit Status 1.
+        let mut search_thumb_status: Vec<u8> = Vec::new();
+        // Base64-Daten je Treffer; wird im Tick-Ende gedrosselt dekodiert (max. 3/Tick),
+        // damit der UI-Thread auch bei 100+ Treffern reaktiv bleibt.
+        let mut search_thumb_data: Vec<String> = Vec::new();
+        let mut search_total_received = 0usize;
+        let mut search_refill_rounds = 0usize;
         let mut search_preview_loaded = 0usize;
         let mut search_preview_failed = 0usize;
         let mut search_preview_total = 0usize;
         let mut search_preview_error = String::new();
+        // Dirty-Flag: das sichtbare Grid wird max. einmal pro Timer-Tick neu gebaut,
+        // nicht bei jedem einzelnen Thumbnail-Event (schützt die UI-Schleife).
+        let mut search_grid_dirty = false;
         let mut last_server_ui_state = "Kein Modell geladen".to_string();
         timer.start(TimerMode::Repeated, Duration::from_millis(100), move || {
             let Some(ui) = weak.upgrade() else { return; };
@@ -978,6 +917,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     UiEvent::SearchFinished { generation, result } => {
                         if generation != live_search_generation.load(Ordering::SeqCst) { continue; }
+                        // Nachschub-Erkennung: gleiche Generation und schon Treffer vorhanden
+                        // bedeutet, dass ein automatischer Refill zurückgekommen ist. Dann
+                        // werden neue Treffer ANGEHÄNGT statt das Grid zu ersetzen.
+                        let is_refill = generation == active_search_generation && !active_search_cards.is_empty();
+                        if is_refill {
+                            let existing_urls: HashSet<String> = results.lock().ok()
+                                .map(|items| items.iter().map(|i| i.url.clone()).collect())
+                                .unwrap_or_default();
+                            let fresh: Vec<search::SearchItem> = result.items.into_iter()
+                                .filter(|i| !existing_urls.contains(&i.url))
+                                .collect();
+                            if fresh.is_empty() {
+                                let available = search_thumb_status.iter().filter(|&&st| st == 1).count();
+                                ui.set_status_text(format!("Nachschub ohne neue Treffer · {available} verwertbare Bilder angezeigt").into());
+                                continue;
+                            }
+                            let base_index = active_search_cards.len();
+                            if let Ok(mut current) = results.lock() { current.extend(fresh.iter().cloned()); }
+                            for item in &fresh {
+                                active_search_cards.push(SearchCard {
+                                    index: 0,
+                                    title: item.title.chars().take(58).collect::<String>().into(),
+                                    subtitle: format!("{} · lädt …", item.source).into(),
+                                    preview: slint::Image::default(),
+                                });
+                                search_thumb_status.push(0);
+                                search_thumb_data.push(String::new());
+                            }
+                            search_total_received += fresh.len();
+                            search_preview_total += fresh.len();
+                            ui.set_status_text(format!("Nachschub: {} neue Treffer · Vorschauen werden geladen …", fresh.len()).into());
+                            fetch_search_thumbs(thumb_events.clone(), generation, fresh, base_index);
+                            continue;
+                        }
                         ui.set_busy(false);
                         active_search_generation = generation;
                         ui.set_zoom_open(false);
@@ -987,6 +960,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         search_preview_error.clear();
                         let count = result.items.len();
                         search_preview_total = count;
+                        search_total_received = count;
+                        search_refill_rounds = 0;
+                        search_thumb_status = vec![0u8; count];
+                        search_thumb_data = vec![String::new(); count];
                         let result_message = result.message;
                         let items = result.items;
                         let labels = items.iter().map(|i| format!("{} · {}", i.source, i.title)).collect::<Vec<_>>();
@@ -994,114 +971,108 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         ui.set_search_result_names(strings(labels)); ui.set_selected_search_result(0);
                         if items.is_empty() {
                             active_search_cards.clear();
-                            ui.set_search_cards(ModelRc::new(VecModel::from(Vec::<SearchCard>::new())));
+                            search_thumb_status.clear();
+                            search_thumb_data.clear();
+                            rebuild_filtered_grid(&ui, &active_search_cards, &search_thumb_status, &display_map);
                             ui.set_status_text(result_message.into());
                             continue;
                         }
                         // A failed search thumbnail must stay visibly empty. Reusing the
                         // output placeholder here made the Bytebeat logo look like a real hit.
-                        let placeholder = slint::Image::default();
                         active_search_cards = items.iter().enumerate().map(|(index, item)| SearchCard {
                             index: index as i32,
                             title: item.title.chars().take(58).collect::<String>().into(),
                             subtitle: format!("{} · lädt …", item.source).into(),
-                            preview: placeholder.clone(),
+                            preview: slint::Image::default(),
                         }).collect();
-                        let initial_cards = active_search_cards.iter().map(|card| SearchCard {
-                            index: card.index, title: card.title.clone(), subtitle: card.subtitle.clone(), preview: card.preview.clone(),
-                        }).collect::<Vec<_>>();
-                        ui.set_search_cards(ModelRc::new(VecModel::from(initial_cards)));
-                        ui.set_status_text(format!("{count} Treffer · Vorschaubilder werden nach und nach geladen …").into());
-
-                        // Fetch thumbnails with limited parallelism. Sending each result separately
-                        // makes the grid fill progressively and avoids one slow host blocking all cards.
-                        let thumb_targets = items;
-                        let tx = thumb_events.clone();
-                        spawn_async(async move {
-                            let tasks = stream::iter(thumb_targets.into_iter().enumerate())
-                                .map(|(index, item)| async move {
-                                    let identity = item.url.clone();
-                                    let preview = search::fetch_image_b64(&item.thumb, &item.url).await;
-                                    (index, identity, preview)
-                                })
-                                .buffer_unordered(5);
-                            futures_util::pin_mut!(tasks);
-                            while let Some((index, url, preview)) = tasks.next().await {
-                                let _ = tx.send(UiEvent::SearchPreviewReady { generation, index, url, preview });
-                            }
-                            let _ = tx.send(UiEvent::SearchPreviewsFinished { generation, total: count });
-                        }, |_| {});
+                        rebuild_filtered_grid(&ui, &active_search_cards, &search_thumb_status, &display_map);
+                        ui.set_status_text(format!("{count} Treffer · Vorschaubilder werden geladen; nicht verfügbare werden automatisch ausgeblendet …").into());
+                        fetch_search_thumbs(thumb_events.clone(), generation, items, 0);
                     }
                     UiEvent::SearchPreviewReady { generation, index, url, preview } => {
                         if generation != active_search_generation || generation != live_search_generation.load(Ordering::SeqCst) { continue; }
                         let same_item = results.lock().ok().and_then(|items| items.get(index).map(|item| item.url == url)).unwrap_or(false);
                         if !same_item { continue; }
-                        if let Some(card) = active_search_cards.get_mut(index) {
-                            match preview.and_then(|data| slint_image_from_data_url(&data, &format!("search_{generation}_{index}"))) {
-                                Ok(image) => {
-                                    card.preview = image.clone();
-                                    if ui.get_zoom_open() && ui.get_zoom_kind() == 1 && ui.get_zoom_index() == index as i32 && !ui.get_zoom_original_ready() {
-                                        ui.set_zoom_image(image.clone());
-                                        ui.set_zoom_status("Miniatur geladen · Original wird bei Bedarf nachgeladen".into());
-                                    }
-                                    search_preview_loaded += 1;
+                        if index >= search_thumb_status.len() || index >= active_search_cards.len() { continue; }
+                        // Base64 nur puffern — die Dekodierung passiert gedrosselt im Tick-Ende
+                        // (max. 3 pro Tick), damit der UI-Thread reaktiv bleibt.
+                        match preview {
+                            Ok(data) => {
+                                if index < search_thumb_data.len() { search_thumb_data[index] = data; }
+                                search_thumb_status[index] = 1;
+                                if let Some(card) = active_search_cards.get_mut(index) {
                                     if let Ok(items) = results.lock() {
                                         if let Some(item) = items.get(index) {
                                             card.subtitle = if item.width > 0 && item.height > 0 { format!("{} · {}×{}", item.source, item.width, item.height).into() } else { item.source.clone().into() };
                                         }
                                     }
                                 }
-                                Err(error) => {
-                                    search_preview_failed += 1;
-                                    if search_preview_error.is_empty() { search_preview_error = error.chars().take(100).collect(); }
-                                    card.subtitle = "Vorschau nicht verfügbar".into();
-                                    if ui.get_zoom_open() && ui.get_zoom_kind() == 1 && ui.get_zoom_index() == index as i32 {
-                                        ui.set_zoom_status("Miniatur nicht verfügbar · Original wird geladen".into());
-                                    }
-                                }
+                                search_preview_loaded += 1;
                             }
-                            let cards = active_search_cards.iter().map(|item| SearchCard {
-                                index: item.index, title: item.title.clone(), subtitle: item.subtitle.clone(), preview: item.preview.clone(),
-                            }).collect::<Vec<_>>();
-                            ui.set_search_cards(ModelRc::new(VecModel::from(cards)));
-                            ui.set_status_text(format!("{} Treffer · {} Vorschau(en) geladen · {} fehlgeschlagen", search_preview_total, search_preview_loaded, search_preview_failed).into());
+                            Err(error) => {
+                                search_thumb_status[index] = 2;
+                                search_preview_failed += 1;
+                                if search_preview_error.is_empty() { search_preview_error = error.chars().take(100).collect(); }
+                            }
                         }
+                        search_grid_dirty = true;
                     }
                     UiEvent::SearchOriginalReady { generation, index, url, result } => {
                         if generation != active_search_generation || generation != live_search_generation.load(Ordering::SeqCst) { continue; }
-                        let same_item = results.lock().ok().and_then(|items| items.get(index).map(|item| item.url == url)).unwrap_or(false);
-                        if !same_item || !ui.get_zoom_open() || ui.get_zoom_kind() != 1 || ui.get_zoom_index() != index as i32 { continue; }
-                        match result {
-                            Ok(data) => match slint_image_from_data_url(&data, &format!("search_full_{generation}_{index}")) {
-                                Ok(image) => {
-                                    ui.set_zoom_image(image);
-                                    ui.set_zoom_original_ready(true);
-                                    ui.set_zoom_status("Originalbild in hoher Auflösung geladen".into());
-                                    ui.set_status_text("Originalbild in hoher Auflösung geöffnet".into());
-                                }
-                                Err(error) => {
-                                    ui.set_zoom_status(format!("Originalbild nicht verfügbar · Miniatur bleibt sichtbar: {error}").into());
-                                    ui.set_status_text(format!("Originalbild nicht verfügbar; die geladene Miniatur bleibt geöffnet: {error}").into());
-                                }
-                            },
+                        // Identität über die URL prüfen — der Grid-Index ist nach dem Filtern
+                        // (nur verfügbare Bilder) nicht mehr identisch mit dem Quell-Index.
+                        let same_item = results.lock().ok().map(|items| items.iter().any(|item| item.url == url)).unwrap_or(false);
+                        if !same_item || !ui.get_zoom_open() || ui.get_zoom_kind() != 1 { continue; }
+                        // Decode nur einmal pro Zoom-Öffnung — unkritisch für die Reaktivität.
+                        match result.and_then(|data| slint_image_from_data_url(&data, &format!("search_full_{generation}_{index}"))) {
+                            Ok(image) => {
+                                ui.set_zoom_image(image);
+                                ui.set_zoom_original_ready(true);
+                                ui.set_zoom_status("Originalbild in hoher Auflösung geladen".into());
+                                ui.set_status_text("Originalbild in hoher Auflösung geöffnet".into());
+                            }
                             Err(error) => {
                                 ui.set_zoom_status(format!("Originalbild nicht verfügbar · Miniatur bleibt sichtbar: {error}").into());
                                 ui.set_status_text(format!("Originalbild nicht verfügbar; die geladene Miniatur bleibt geöffnet: {error}").into());
                             }
                         }
                     }
-                    UiEvent::SearchPreviewsFinished { generation, total } => {
+                    UiEvent::SearchPreviewsFinished { generation, .. } => {
                         if generation != active_search_generation || generation != live_search_generation.load(Ordering::SeqCst) { continue; }
-                        let completed = search_preview_loaded + search_preview_failed;
-                        ui.set_status_text(if search_preview_failed == 0 {
-                            format!("{total} Treffer · alle {search_preview_loaded} Bildvorschauen geladen").into()
-                        } else {
-                            let detail = if search_preview_error.is_empty() { String::new() } else { format!(" · Beispiel: {}", search_preview_error) };
-                            format!("{total} Treffer · {search_preview_loaded} Vorschau(en) geladen · {search_preview_failed} nicht verfügbar{detail}").into()
-                        });
-                        if completed < total {
-                            ui.set_status_text(format!("{total} Treffer · {completed}/{total} Vorschauen verarbeitet; einige Quellen antworten nicht").into());
+                        rebuild_filtered_grid(&ui, &active_search_cards, &search_thumb_status, &display_map);
+                        let available = search_thumb_status.iter().filter(|&&st| st == 1).count();
+                        let broken = search_thumb_status.iter().filter(|&&st| st == 2).count();
+                        let wanted = last_opts.lock().ok().and_then(|opts| opts.as_ref().map(|o| o.limit)).unwrap_or(available);
+                        // Automatischer Nachschub: sind zu wenige Bilder verwertbar, wird die
+                        // gleiche Suche mit einem Versatz erneut gestartet (max. 2 Runden),
+                        // bis die gewünschte Bildanzahl verfügbar ist.
+                        if available < wanted && search_refill_rounds < 2 && search_total_received < 60 {
+                            search_refill_rounds += 1;
+                            let (query, opts) = {
+                                let q = last_query.lock().ok().map(|s| s.clone()).unwrap_or_default();
+                                let o = last_opts.lock().ok().and_then(|slot| slot.as_ref().map(|o| o.clone()));
+                                match o {
+                                    Some(mut o) => { o.offset = search_total_received; (q, o) }
+                                    None => { continue; }
+                                }
+                            };
+                            if query.trim().is_empty() { continue; }
+                            let cfg_snapshot = cfg.lock().map(|c| c.clone()).unwrap_or_default();
+                            let events = thumb_events.clone();
+                            ui.set_busy(true);
+                            ui.set_status_text(format!("{available} von {wanted} Bildern verfügbar · Nachschub-Runde {search_refill_rounds} wird geladen …").into());
+                            spawn_async(async move { search::run_search(&cfg_snapshot, &query, opts).await }, move |result| {
+                                let _ = events.send(UiEvent::SearchFinished { generation, result });
+                            });
+                            continue;
                         }
+                        ui.set_busy(false);
+                        let detail = if search_preview_error.is_empty() { String::new() } else { format!(" · Beispiel: {}", search_preview_error) };
+                        ui.set_status_text(if available == 0 {
+                            format!("Keine verwertbaren Bildvorschauen ({broken} fehlgeschlagen){detail} — bitte Suchbegriff anpassen.").into()
+                        } else {
+                            format!("{available} Bilder verfügbar · {broken} nicht erreichbare automatisch ausgeblendet{detail}").into()
+                        });
                     }
                     UiEvent::ReferenceReady(result) => match result {
                         Ok(data) => match slint_image_from_data_url(&data, "reference-check") {
@@ -1138,6 +1109,48 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     UiEvent::Message(m) => ui.set_status_text(m.into()),
                 }
+            }
+            // Grid-Rebuild max. einmal pro Tick; Thumbnail-Dekodierung auf max. 3 pro Tick
+            // gedrosselt. Damit bleiben auch bei 100+ Treffern UI-Eingaben bedienbar — der
+            // Grund für das frühere Einfrieren waren 60+ Dekodes pro Tick im UI-Thread.
+            if search_grid_dirty {
+                search_grid_dirty = false;
+                let mut decoded_this_tick = 0usize;
+                for index in 0..search_thumb_status.len() {
+                    if decoded_this_tick >= 3 { break; }
+                    if search_thumb_status[index] != 1 { continue; }
+                    if index >= search_thumb_data.len() || search_thumb_data[index].is_empty() { continue; }
+                    let data = std::mem::take(&mut search_thumb_data[index]);
+                    match slint_image_from_data_url(&data, &format!("search_decode_{index}")) {
+                        Ok(image) => { if let Some(card) = active_search_cards.get_mut(index) { card.preview = image; } }
+                        Err(error) => {
+                            search_thumb_status[index] = 2;
+                            search_preview_failed += 1;
+                            if search_preview_error.is_empty() { search_preview_error = error.chars().take(100).collect(); }
+                        }
+                    }
+                    decoded_this_tick += 1;
+                }
+                // Offenen Zoom mit der zuletzt dekodierten Miniatur versorgen.
+                if ui.get_zoom_open() && ui.get_zoom_kind() == 1 && !ui.get_zoom_original_ready() {
+                    let zoom_display_index = ui.get_zoom_index().max(0) as usize;
+                    if let Ok(map) = display_map.lock() {
+                        if let Some(&src) = map.get(zoom_display_index) {
+                            if src < search_thumb_status.len() {
+                                if search_thumb_status[src] == 2 {
+                                    ui.set_zoom_status("Miniatur nicht verfügbar · Original wird geladen".into());
+                                } else if let Some(card) = active_search_cards.get(src) {
+                                    ui.set_zoom_image(card.preview.clone());
+                                    ui.set_zoom_status("Miniatur geladen · Original wird bei Bedarf nachgeladen".into());
+                                }
+                            }
+                        }
+                    }
+                }
+                rebuild_filtered_grid(&ui, &active_search_cards, &search_thumb_status, &display_map);
+                let available = search_thumb_status.iter().filter(|&&st| st == 1).count();
+                let broken = search_thumb_status.iter().filter(|&&st| st == 2).count();
+                ui.set_status_text(format!("{available} von {search_preview_total} Bildern verfügbar · {broken} nicht erreichbare ausgeblendet").into());
             }
         });
     }

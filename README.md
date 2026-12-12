@@ -14,7 +14,7 @@ KI-Bildstudio Lokal richtet sich an Anwender, die Bildmodelle auf dem eigenen Wi
 
 ## Download & Installation
 
-**[Windows-Installer herunterladen (.exe)](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Setup-0.8.0-x64.exe)** · **[Portable ZIP herunterladen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Portable-0.8.0-x64.zip)** · [SHA-256-Prüfsummen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/SHA256SUMS.txt) · [Alle Releases](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases)
+**[Windows-Installer herunterladen (.exe)](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Setup-0.9.0-x64.exe)** · **[Portable ZIP herunterladen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Portable-0.9.0-x64.zip)** · [SHA-256-Prüfsummen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/SHA256SUMS.txt) · [Alle Releases](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases)
 
 Der Setup-Assistent installiert das Programm, prüft und installiert/aktualisiert die Microsoft-Visual-C++-Laufzeit und richtet die beiden mitgelieferten stable-diffusion.cpp-Engines für **Vulkan und CPU** ein. Auf dem Ziel-PC werden weder Rust, Cargo, Python, Node.js noch eine Browser-WebUI benötigt. Der Installer fordert einmalig Administratorrechte an, um Programm und Systemlaufzeit einzurichten. Die mitgelieferten Engines liegen geschützt neben dem Programm unter Program Files; optionale Engine-Updates (z. B. CUDA) werden bei Bedarf im lokalen Benutzerprofil abgelegt.
 
@@ -101,6 +101,7 @@ Die aktuelle Katalogdefinition enthält unter anderem:
 - Qwen-Image-Edit-2511
 - ERNIE-Image-Turbo und ERNIE-Image BF16
 - Ideogram 4.0
+- Ideogram 4.6 Dev (Q4_K_M) und 4.6 Dev Light (Q4_K_S, ab 8 GB VRAM): Precise-Edit-/Multi-Step-Editing, native 4K bis 2048×2048, verbesserte Typografie, Referenzbilder & Bildvorlagen
 - MiniMax-H3-Image
 - MOSS-Image Base und SFT
 
@@ -211,7 +212,7 @@ Weiterführende Projekte zum Vergleich:
 
 ## Installation für Anwender
 
-Nach erfolgreichem GitHub-Release stehen die Pakete direkt bereit: **[Setup-Installer herunterladen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Setup-0.8.0-x64.exe)** · **[Portable ZIP herunterladen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Portable-0.8.0-x64.zip)** · [SHA-256](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/SHA256SUMS.txt). Die [Release-Übersicht](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases) enthält ältere Versionen.
+Nach erfolgreichem GitHub-Release stehen die Pakete direkt bereit: **[Setup-Installer herunterladen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Setup-0.9.0-x64.exe)** · **[Portable ZIP herunterladen](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/KI-Bildstudio-Lokal-Portable-0.9.0-x64.zip)** · [SHA-256](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases/latest/download/SHA256SUMS.txt). Die [Release-Übersicht](https://github.com/BytebeatFlux/KI-Bildstudio-Lokal/releases) enthält ältere Versionen.
 
 1. **Setup-Installer:** `KI-Bildstudio-Lokal-Setup-<Version>-x64.exe`
 2. **Portable ZIP:** `KI-Bildstudio-Lokal-Portable-<Version>-x64.zip` (entpacken und `START-PORTABLE.cmd` ausführen; Runtime und Engines sind enthalten).
@@ -256,7 +257,7 @@ Das Skript löst bei fehlender oder zur Projektversion unpassender `Cargo.lock` 
 
 Der Workflow [`.github/workflows/release-windows.yml`](.github/workflows/release-windows.yml) prüft Pull Requests gegen `main` mit einem vollständigen Windows-x64-Build einschließlich Tests und Installer. Bei einem passenden `v*`-Tag veröffentlicht er Installer, portable ZIP und Prüfsummen als GitHub Release.
 
-Für Version 0.8.0 wird zuerst der bereits vorbereitete Branch `release/v0.8.0-native-rust-slint` ausgecheckt. Die drei Screenshots sind bereits in `docs/screenshots/` enthalten; das Prüfskript kontrolliert nur Signaturen und SHA-256-Werte.
+Für Version 0.9.0 wird zuerst der bereits vorbereitete Branch `release/v0.9.0-native-rust-slint` ausgecheckt. Die drei Screenshots sind bereits in `docs/screenshots/` enthalten; das Prüfskript kontrolliert nur Signaturen und SHA-256-Werte.
 
 ```powershell
 cd\
@@ -264,7 +265,7 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 $Repo = 'C:\KI\KI-Bildstudio-Lokal'
 Set-Location $Repo
 git fetch origin
-$Branch = 'release/v0.8.0-native-rust-slint'
+$Branch = 'release/v0.9.0-native-rust-slint'
 if (git branch --list $Branch) {
     git switch $Branch
 } else {
@@ -279,11 +280,11 @@ if (git branch --list $Branch) {
 git status
 git diff --check
 git add -A
-git commit -m "Update KI-Bildstudio Lokal to native Rust/Slint 0.8.0"
-git push -u origin release/v0.8.0-native-rust-slint
+git commit -m "Update KI-Bildstudio Lokal to native Rust/Slint 0.9.0"
+git push -u origin release/v0.9.0-native-rust-slint
 ```
 
-Danach auf GitHub einen Pull Request des Branches gegen `main` öffnen. Erst nach erfolgreicher Windows-CI und Merge des Pull Requests wird der Tag `v0.8.0` auf `main` gesetzt und gepusht. Der Release-Workflow erstellt keine Release-Dateien, wenn Compilerprüfung, Tests, Release-Build oder Inno-Setup-Build fehlschlagen.
+Danach auf GitHub einen Pull Request des Branches gegen `main` öffnen. Erst nach erfolgreicher Windows-CI und Merge des Pull Requests wird der Tag `v0.9.0` auf `main` gesetzt und gepusht. Der Release-Workflow erstellt keine Release-Dateien, wenn Compilerprüfung, Tests, Release-Build oder Inno-Setup-Build fehlschlagen.
 
 ## Datenschutz und Lizenz
 

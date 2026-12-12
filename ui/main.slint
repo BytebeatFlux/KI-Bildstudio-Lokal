@@ -249,7 +249,7 @@ export component MainWindow inherits Window {
             // Zeile 1: Logo + Titel + Tabs (y 0–58)
             Image { x: 20px; y: 8px; width: 44px; height: 44px; source: @image-url("logo.png"); image-fit: contain; }
             Text { x: 76px; y: 8px; width: 300px; height: 24px; text: "KI Bildstudio Lokal"; color: #eef3f9; font-size: 17px; font-weight: 700; vertical-alignment: center; }
-            Text { x: 76px; y: 32px; width: 300px; height: 16px; text: "v0.8.0 · BYTEBEAT FLUX SOFTWARE"; color: #38bdf8; font-size: 10px; font-weight: 600; vertical-alignment: center; }
+            Text { x: 76px; y: 32px; width: 300px; height: 16px; text: "v0.9.0 · BYTEBEAT FLUX SOFTWARE"; color: #38bdf8; font-size: 10px; font-weight: 600; vertical-alignment: center; }
 
             HeaderTab { x: parent.width - 540px; y: 10px; width: 96px; text: "Studio"; active: root.page == 0; clicked => { root.navigate(0); } }
             HeaderTab { x: parent.width - 436px; y: 10px; width: 128px; text: "Modelle & Katalog"; active: root.page == 1; clicked => { root.navigate(1); } }
@@ -819,7 +819,7 @@ export component MainWindow inherits Window {
                                 Text { text: "Studio-Panelbreite: oben links im Steuerungspanel „◀ Schmaler“ / „Breiter ▶“ oder „Halbe Breite“ — die Teiltung passt sich dynamisch an die Fensterbreite an. Suchergebnis angeklickt → Vollansicht öffnet sich; dort ggf. „Als Referenz übernehmen“. Bildverlauf unten rechts: „Laden“ stellt Prompt, Seed und Format wieder her. Seed fixieren (-1 = Zufall) für reproduzierbare Ergebnisse; pro generierter Variante wird der Seed automatisch um 1 erhöht."; color: #cbd5e1; font-size: 13px; wrap: word-wrap; }
                                 Text { text: "Tipp: „Als JPG“ für Fotos, „Als SVG“ für Logos (nur bei Vektor-Modellen sinnvoll)."; color: #8ea1b9; font-size: 12px; wrap: word-wrap; } } }
 
-                        Text { text: "KI-Bildstudio Lokal · Bytebeat Flux Software · Native Windows-App in Rust & Slint v0.8.0"; color: #5a6b82; font-size: 11px; horizontal-alignment: center; }
+                        Text { text: "KI-Bildstudio Lokal · Bytebeat Flux Software · Native Windows-App in Rust & Slint v0.9.0"; color: #5a6b82; font-size: 11px; horizontal-alignment: center; }
                     }
                 }
             }

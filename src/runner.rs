@@ -531,7 +531,7 @@ fn add_model_prompt_prefix(model: &ModelManifest, prompt: &str) -> String {
 
 fn normalized_model_prompt(model: &ModelManifest, prompt: &str) -> String {
     let prompt = add_model_prompt_prefix(model, prompt);
-    if model.family == "ideogram4" && !prompt.trim_start().starts_with('{') {
+    if matches!(model.family.as_str(), "ideogram4" | "ideogram4_6") && !prompt.trim_start().starts_with('{') {
         serde_json::json!({
             "high_level_description": prompt,
             "style_description": {
@@ -573,7 +573,10 @@ pub async fn generate_image(events: EventSender, state: &RunnerState, cfg: AppCo
             return Err("Die Bildvorlage ist keine gültige Bild-Data-URL.".into());
         }
         body["init_image"] = serde_json::json!(init_image);
-        body["strength"] = serde_json::json!(0.72);
+        // Ideogram 4.6 Dev ist ein Precise-Edit-Modell: niedrigerer Strength-Wert
+        // bewahrt unveränderte Bildbereiche stärker (Multi-Step-Editing).
+        let strength = if model.family == "ideogram4_6" { 0.60 } else { 0.72 };
+        body["strength"] = serde_json::json!(strength);
     }
 
     let client = reqwest::Client::builder().timeout(Duration::from_secs(1800)).build().map_err(|error| error.to_string())?;
@@ -838,6 +841,26 @@ mod tests {
         };
         assert_eq!(add_model_prompt_prefix(&model, "Motiv"), "äö Prompt: Motiv");
         assert_eq!(add_model_prompt_prefix(&model, "äö Prompt: Motiv"), "äö Prompt: Motiv");
+    }
+
+    #[test]
+    fn ideogram46_family_gets_structured_json_prompt() {
+        let model = ModelManifest {
+            id: "ideogram-4.6-dev".into(), name: "Test".into(), family: "ideogram4_6".into(), description: String::new(),
+            min_ram_gb: 1, steps: 12, cfg: 1.0, prefix: String::new(), supports_ref: true,
+            diffusion_file: "d.bin".into(), uncond_file: String::new(), llm_file: "t.bin".into(),
+            llm_vision_file: String::new(), vae_file: "v.bin".into(), lora_file: String::new(), extra_args: vec![],
+        };
+        let wrapped = normalized_model_prompt(&model, "Poster mit grossem Text");
+        assert!(wrapped.starts_with('{'));
+        assert!(wrapped.contains("high_level_description"));
+        assert!(wrapped.contains("Poster mit grossem Text"));
+        // Bereits strukturiertes JSON wird nicht doppelt gewrappt.
+        let raw = r#"{"high_level_description":"x"}"#;
+        assert_eq!(normalized_model_prompt(&model, raw), raw);
+        // Andere Familien bleiben unveraendert.
+        let other = ModelManifest { family: "flux3".into(), ..model };
+        assert_eq!(normalized_model_prompt(&other, "Poster"), "Poster");
     }
 
     #[test]

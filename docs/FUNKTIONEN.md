@@ -1,4 +1,4 @@
-# Funktionsbeschreibung – KI-Bildstudio Lokal 0.8.0
+# Funktionsbeschreibung – KI-Bildstudio Lokal 0.9.0
 
 ## 1. Grundprinzip
 

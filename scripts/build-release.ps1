@@ -163,7 +163,8 @@ $iscc = Get-Command 'ISCC.exe' -ErrorAction SilentlyContinue
 if (!$iscc) {
     $candidates = @(
         'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
-        'C:\Program Files\Inno Setup 6\ISCC.exe'
+        'C:\Program Files\Inno Setup 6\ISCC.exe',
+        (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe')
     )
     $found = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
     if ($found) { $isccPath = $found } else {

@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## Version 0.9.0 – Ideogram 4.6 Dev (Precise Edit, 4K & Typografie)
+
+- Neuer Katalog-Eintrag „Ideogram 4.6 Dev" (Q4_K_M, 12 Steps Flow-Matching ohne CFG, Euler-Sampling) und „Ideogram 4.6 Dev Light" (Q4_K_S, ab 8 GB VRAM). Textencoder (Qwen3-VL-8B) und VAE (FLUX.2) werden mit bestehenden Modellen geteilt.
+- Neue 4.6-Funktionen in der App nutzbar: Precise/Multi-Step-Editing über Bildvorlage (img2img, Strength automatisch auf 0,60 reduziert, damit unveränderte Bildbereiche erhalten bleiben), Referenzbilder als Conditioning, native 2K/4K-Auflösungen bis 2048×2048.
+- Automatisches strukturiertes JSON-Prompting jetzt auch für die Familie `ideogram4_6` (wie bei Ideogram 4.0); manuell als JSON eingegebene Prompts bleiben unverändert.
+- 57 Rust-Regressionstests (neu: JSON-Prompting-Test für ideogram4_6).
+
 ## Version 0.8.0 – UI-Überarbeitung, Suchqualität und GPU-Stabilität
 
 - Studio-Oberfläche neu aufgebaut (absolutes Layout): kein Überlappen von Elementen mehr; linker Steuerungs- und rechter Vorschau-Bereich sind unabhängig in der Breite einstellbar („◀ Schmaler" / „Breiter ▶" / „Halbe Breite").

@@ -24,15 +24,15 @@ Der Setup-Assistent installiert das Programm, prüft und installiert/aktualisier
 
 ## Screenshots
 
-Die drei aktuellen PNG-Screenshots sind bereits Bestandteil des Repositorys. Sie zeigen die drei zentralen Arbeitsbereiche:
+Die drei aktuellen PNG-Screenshots sind Bestandteil des Repositorys und dokumentieren die Oberfläche der 0.9.0-Reihe. Sie zeigen die drei zentralen Arbeitsbereiche:
 
 <p align="center">
-  <a href="docs/screenshots/SC1.png"><img src="docs/screenshots/SC1.png" alt="KI-Bildstudio Lokal – Studio mit Prompt, Referenzsuche und Ausgabe" width="32%" /></a>
-  <a href="docs/screenshots/SC2.png"><img src="docs/screenshots/SC2.png" alt="KI-Bildstudio Lokal – hardwarebewusster Modellkatalog" width="32%" /></a>
-  <a href="docs/screenshots/SC3.png"><img src="docs/screenshots/SC3.png" alt="KI-Bildstudio Lokal – Stapelverarbeitung für bis zu 50 Bilder" width="32%" /></a>
+  <a href="docs/screenshots/SC1.png"><img src="docs/screenshots/SC1.png" alt="KI-Bildstudio Lokal – Studio mit Ideogram 4.6, Prompt und Ausgabe" width="32%" /></a>
+  <a href="docs/screenshots/SC2.png"><img src="docs/screenshots/SC2.png" alt="KI-Bildstudio Lokal – hardwarebewusster Modellkatalog mit Ideogram 4.6" width="32%" /></a>
+  <a href="docs/screenshots/SC3.png"><img src="docs/screenshots/SC3.png" alt="KI-Bildstudio Lokal – Stapelverarbeitung und Referenzbilder" width="32%" /></a>
 </p>
 
-Die Screenshots dokumentieren die Oberfläche der 0.7.x-Reihe. Sie sind Projektansichten und keine Behauptung, dass jede gezeigte Modellinstallation bereits im Installer enthalten ist.
+Die Screenshots sind Projektansichten der Version 0.9.0. Sie sind keine Behauptung, dass jede gezeigte Modellinstallation bereits im Installer enthalten ist – Modellgewichte werden wegen Größe und Lizenz nach der Installation gezielt im Programm ausgewählt.
 
 ## Auf einen Blick
 

@@ -15,6 +15,8 @@ KI-Bildstudio Lokal ist eine native Windows-Desktopanwendung. Die Benutzeroberfl
 
 Die verfügbaren Funktionen für Bildbearbeitung und Referenzinput hängen vom ausgewählten Modell ab. Die Anwendung prüft die hinterlegte Modellfähigkeit, bevor eine Referenzübernahme angeboten wird.
 
+**Ideogram 4.6 Dev (0.9.0 neu):** Neben klassischer Text-zu-Bild-Generierung unterstützt die Familie `ideogram4_6` Precise/Multi-Step-Editing (Bild per Satz-Prompt verändern, unveränderte Bereiche bleiben erhalten), Referenzbilder als Conditioning und native 4K-Ausgabe bis 2048×2048. Bei Bildvorlagen (img2img) wird die Stärke automatisch auf 0,60 reduziert, damit der Originalinhalt erhalten bleibt. Strukturiertes JSON-Prompting wird wie bei Ideogram 4.0 automatisch angewendet; manuell eingegebene JSON-Prompts bleiben unverändert.
+
 ## 3. Web-Bildsuche
 
 - Suchbegriff mit optionaler Auswahl von Quelle, Bildtyp, Seitenverhältnis und Trefferzahl.

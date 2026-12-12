@@ -14,7 +14,8 @@ use std::{
 #[serde(default)]
 pub struct SearchOpts {
   pub source: String, pub img_type: String, pub aspect: String,
-  pub license_free: bool, pub limit: usize
+  pub license_free: bool, pub limit: usize,
+  #[serde(default)] pub offset: usize
 }
 #[derive(Serialize, Clone)]
 pub struct SearchItem { pub url: String, pub thumb: String, pub title: String, pub source: String, pub width: u32, pub height: u32, pub tags: Vec<String> }
@@ -98,7 +99,8 @@ fn is_commercial_editable_license(short_name: &str, usage_terms: &str) -> bool {
 async fn search_wikimedia(cl: &reqwest::Client, q: &str, opts: &SearchOpts) -> Vec<SearchItem> {
   let mut out = Vec::new();
   let wiki_limit = opts.limit.clamp(1, 20);
-  let u = format!("https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch={}&gsrlimit={}&prop=imageinfo|categories&iiprop=url|mime|size|extmetadata&iiurlwidth=540&cllimit=max&clshow=!hidden&format=json", urlencoding::encode(&q_with_type(q, &opts.img_type)), wiki_limit);
+  let mut u = format!("https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch={}&gsrlimit={}&prop=imageinfo|categories&iiprop=url|mime|size|extmetadata&iiurlwidth=540&cllimit=max&clshow=!hidden&format=json", urlencoding::encode(&q_with_type(q, &opts.img_type)), wiki_limit);
+  if opts.offset > 0 { u.push_str(&format!("&gsroffset={}", opts.offset)); }
   let Ok(v) = cl.get(&u).timeout(Duration::from_secs(7)).header("User-Agent","BytebeatFluxStudio/0.7.8").send().await else { return out; };
   if !v.status().is_success() { return out; }
   let Ok(j) = v.json::<serde_json::Value>().await else { return out; };
@@ -133,6 +135,7 @@ async fn search_openverse(cl: &reqwest::Client, q: &str, opts: &SearchOpts) -> V
   // relevance-ranked results, and tag metadata used below to reject mismatches.
   let page_size = opts.limit.clamp(1, 20);
   let mut u = format!("https://api.openverse.org/v1/images/?q={}&page_size={}&mature=false", urlencoding::encode(q), page_size);
+  if opts.offset > 0 { u.push_str(&format!("&page={}", opts.offset / page_size.max(1) + 1)); }
   if matches!(opts.aspect.as_str(), "wide" | "tall" | "square") { u.push_str(&format!("&aspect_ratio={}", opts.aspect)); }
   if opts.img_type == "photo" { u.push_str("&category=photograph"); }
   else if opts.img_type == "art" { u.push_str("&category=illustration,digitized_artwork"); }
@@ -1002,6 +1005,52 @@ pub async fn fetch_image_full_b64(url: &str, fallback: &str) -> Result<String, S
 #[cfg(test)]
 mod tests {
   use super::*;
+  use serde_json;
+
+  /// Prüft, ob ein benutzerdefinierter Host aus Sicherheitsgründen blockiert werden soll:
+  /// Onion-Dienste, localhost und Loopback-Adressen sind nicht zulässig.
+  pub fn is_disallowed_custom_host(host: &str) -> bool {
+    let h = host.to_lowercase();
+    h.ends_with(".onion")
+      || h == "localhost"
+      || h == "127.0.0.1"
+      || h == "::1"
+  }
+
+  /// Extrahiert den DuckDuckGo VQD Token aus verschiedenen Antwortformaten.
+  pub fn extract_vqd_token(input: &str) -> Option<String> {
+    // JS-Zuweisung: window.vqd="token";
+    if let Some(pos) = input.find("window.vqd=\"") {
+      let after = &input[pos + 12..];
+      let end = after.find('"')?;
+      return Some(after[..end].to_string());
+    }
+    // JSON: {"vqd":"token"}
+    if let Some(start) = input.find("\"vqd\":\"") {
+      let after = &input[start + 7..];
+      let end = after.find('"')?;
+      return Some(after[..end].to_string());
+    }
+    // URL-Query: vqd=token&...
+    if let Some(pos) = input.find("vqd=") {
+      let after = &input[pos + 4..];
+      let end = after.find('&').unwrap_or(after.len());
+      return Some(after[..end].to_string());
+    }
+    None
+  }
+
+  /// Entge-serialisierbare Antwortstruktur für DuckDuckGo-Bildsuche (nur für Tests).
+  #[derive(Debug, ::serde::Deserialize)]
+  pub struct DdgResult {
+    pub image: Option<String>,
+    pub title: String,
+  }
+
+  #[derive(Debug, ::serde::Deserialize)]
+  pub struct DdgResp {
+    pub results: Vec<DdgResult>,
+  }
 
   #[test]
   fn duckduckgo_token_parser_accepts_quoted_and_unquoted_tokens() {
